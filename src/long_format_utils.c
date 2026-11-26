@@ -6,7 +6,7 @@
 /*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/31 12:41:10 by gebravo           #+#    #+#             */
-/*   Updated: 2026/11/10 10:30:45 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/26 16:10:45 by gebravo          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -491,26 +491,26 @@ void	format_file_mode(mode_t mode, char permissions[11])
 	permissions[10] = '\0';
 }
 
-void	print_file_owner(const struct stat *st, size_t width)
+void	print_file_owner(t_ctx *ctx, uid_t uid, size_t width)
 {
-	struct passwd	*pw;
+	const char	*name;
 
-	pw = getpwuid(st->st_uid);
-	if (pw)
-		printf("%-*s ", (int)width, pw->pw_name);
+	name = get_user_name(ctx, uid);
+	if (name)
+		printf("%-*s ", (int)width, name);
 	else
-		printf("%-*ju ", (int)width, (uintmax_t)st->st_uid);
+		printf("%*ju ", (int)width, (uintmax_t)uid);
 }
 
-void	print_file_group(const struct stat *st, size_t width)
+void	print_file_group(t_ctx *ctx, gid_t gid, size_t width)
 {
-	struct group	*gr;
+	const char	*name;
 
-	gr = getgrgid(st->st_gid);
-	if (gr)
-		printf("%-*s ", (int)width, gr->gr_name);
+	name = get_group_name(ctx, gid);
+	if (name)
+		printf("%-*s ", (int)width, name);
 	else
-		printf("%-*ju ", (int)width, (uintmax_t)st->st_gid);
+		printf("%*ju ", (int)width, (uintmax_t)gid);
 }
 
 /*
@@ -547,7 +547,7 @@ static int	is_recent_file_time(const struct timespec *mtime, const struct timesp
 		return (0);
 
 	/* identificar fechas recientes - comprobar antigüedad de seis meses */
-	limit = now->tv_sec - 15768000;
+	limit = now->tv_sec - HALF_YEAR_SECONDS;
 	if ((mtime->tv_sec > limit) || ((mtime->tv_sec == limit) && (mtime->tv_nsec >= now->tv_nsec)))
 		return (1);
 
@@ -627,14 +627,14 @@ static int	is_recent_file_time(const struct timespec *mtime, const struct timesp
  * - La comparación se realiza entre st->st_mtim y ctx->now,
  *   utilizando segundos y nanosegundos cuando corresponda.
  */
-void	format_file_time(const struct stat *st, const struct timespec *now, char date[32])
+void	format_file_time(const struct stat *st, const struct timespec *now, char date[DATE_BUFFER_SIZE])
 {
 	struct tm	tm_info;
 	const char	*format;
 
 	if (!localtime_r(&st->st_mtim.tv_sec, &tm_info))
 	{
-		date[0] = '\0';																			/* provisional cadena vacia */
+		snprintf(date, DATE_BUFFER_SIZE, "%jd", (intmax_t)st->st_mtim.tv_sec);					/* GNU ls cuando no puede convertir los segundos a una fecha legible, muestra directamente el valor numérico original (segundos originales desde Unix Epoch) por ejemplo, -rw-r--r-- 1 root root 0 4611686018427387904 archivo.txt */
         return ;
 	}
 	if (is_recent_file_time(&st->st_mtim, now))
@@ -642,11 +642,8 @@ void	format_file_time(const struct stat *st, const struct timespec *now, char da
 	else
 		format = "%b %e  %Y";																	/* antigua o futura: mostrar año */
 	
-	if (!strftime(date, 32, format , &tm_info))
-	{
-		date[0] = '\0';																			/* provisional cadena vacia */
-		return ;
-	}
+	if (!strftime(date, DATE_BUFFER_SIZE, format , &tm_info))
+		snprintf(date, DATE_BUFFER_SIZE, "%jd", (intmax_t)st->st_mtim.tv_sec);
 }
 
 char	*read_link_target(t_ctx *ctx, const char *path, const struct stat *st)
@@ -666,7 +663,7 @@ char	*read_link_target(t_ctx *ctx, const char *path, const struct stat *st)
 	if (st->st_size > 0)
 		size = (size_t)st->st_size;
 	else
-		size = 128;
+		size = LINK_BUFFER_INITIAL_SIZE;
 	if (size == SIZE_MAX)																		/* comprobar no haya desbordamiento de (size + 1) en el malloc */
 	{
 		ctx->fatal = FATAL_NOMEM;

@@ -6,7 +6,7 @@
 /*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/30 12:05:33 by gebravo           #+#    #+#             */
-/*   Updated: 2026/11/10 12:30:55 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/26 17:15:08 by gebravo          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -14,7 +14,7 @@
 #define FT_LS_H
 
 #include <stdio.h>
-#include <unistd.h>																	/* readlink() */
+#include <unistd.h>																			/* readlink() */
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -23,11 +23,16 @@
 #include <stdint.h>
 #include <time.h>
 #include <sys/types.h>
-#include <pwd.h>																	/* getpwuid() información de un usuario por su UID */
-#include <grp.h>																	/* getgrgid() información de un grupo por su GID */
-#include <sys/sysmacros.h>															/* major() y minor() */
-#include <inttypes.h>																/* no existe un especificador de printf() específico para blkcnt_t -> '%jd' es una forma portable de imprimir un entero con signo como blkcnt_t, convirtiéndolo a intmax_t */
+#include <pwd.h>																			/* getpwuid() información de un usuario por su UID */
+#include <grp.h>																			/* getgrgid() información de un grupo por su GID */
+#include <sys/sysmacros.h>																	/* major() y minor() */
+#include <inttypes.h>																		/* no existe un especificador de printf() específico para blkcnt_t -> '%jd' es una forma portable de imprimir un entero con signo como blkcnt_t, convirtiéndolo a intmax_t */
 #include <stdbool.h>
+
+#define ID_CACHE_CAPACITY 			32														/* capacidad total (32 entradas) */
+#define DATE_BUFFER_SIZE			32
+#define HALF_YEAR_SECONDS			(365 * 24 * 60 * 60 / 2)
+#define LINK_BUFFER_INITIAL_SIZE	128
 
 /**
  * t_argkind representa la clase de argumento de la línea de comandos.
@@ -126,11 +131,35 @@ typedef enum e_fatal
 typedef struct s_opts
 {
 	int	l;
-	int	big_r;																		/* -R */
+	int	big_r;																				/* -R */
 	int	a;
 	int	r;
 	int	t;
 }	t_opts;
+
+typedef struct s_uid_cache_entry
+{
+	uid_t				uid;
+	char				*name;
+}	t_uid_cache_entry;
+
+typedef struct s_uid_cache
+{
+	t_uid_cache_entry	items[ID_CACHE_CAPACITY];											/* ID_CACHE_CAPACITY capacidad total (32 entradas) */
+	size_t				count;																/* número de entradas ocupadas (inicialmente 0) */
+}	t_uid_cache;
+
+typedef struct s_gid_cache_entry
+{
+	gid_t				gid;
+	char				*name;
+}	t_gid_cache_entry;
+
+typedef struct s_gid_cache
+{
+	t_gid_cache_entry	items[ID_CACHE_CAPACITY];											/* ID_CACHE_CAPACITY capacidad total (32 entradas) */
+	size_t				count;																/* número de entradas ocupadas (inicialmente 0) */
+}	t_gid_cache;
 
 /**
  * Contexto de la ejecución.
@@ -188,32 +217,34 @@ typedef struct s_opts
  */
 typedef struct s_ctx
 {
-	t_opts			opts;
-	const char		*prog;
-	const char		*invalid;
-	t_argkind		invalid_kind;
-	int				status;
-	bool			printed;
-	bool			headers;
-	t_fatal			fatal;
-	int				error_errno;													/* errno asociado al error fatal de la ejecución */
-	struct timespec	now;
+	t_opts				opts;
+	const char			*prog;
+	const char			*invalid;
+	t_uid_cache			uid_cache;
+	t_gid_cache			gid_cache;
+	t_argkind			invalid_kind;
+	int					status;
+	bool				printed;
+	bool				headers;
+	t_fatal				fatal;
+	int					error_errno;													/* errno asociado al error fatal de la ejecución */
+	struct timespec		now;
 
 }	t_ctx;
 
 typedef struct s_operand_info
 {
-	const char		*name;
-	t_operand_kind	kind;
-	int				err;															/* errno asociado al error de este operando */
-	struct stat		st;
-	int				stat_ok;														/* 1: st válido; 0: lstat() no llamado o fallido */
+	const char			*name;
+	t_operand_kind		kind;
+	int					err;															/* errno asociado al error de este operando */
+	struct stat			st;
+	int					stat_ok;														/* 1: st válido; 0: lstat() no llamado o fallido */
 }	t_operand_info;
 
 typedef struct s_operand_list
 {
-	t_operand_info	*items;
-	size_t			count;
+	t_operand_info		*items;
+	size_t				count;
 }	t_operand_list;
 
 /**
@@ -233,8 +264,8 @@ typedef struct s_operand_list
  */
 typedef struct s_operands
 {
-	char	**items;
-	size_t	count;
+	char				**items;
+	size_t				count;
 }	t_operands;
 
 
@@ -525,18 +556,18 @@ typedef struct s_operands
  */
 typedef struct s_directory_entry
 {
-	char			*name;
-	struct stat		st;
-	int				stat_ok;														/* 1: st válido; 0: lstat() no llamado o fallido */
-	unsigned char	d_type;															/* tipo devuelto por readdir(); DT_UNKNOWN si se desconoce */
+	char				*name;
+	struct stat			st;
+	int					stat_ok;														/* 1: st válido; 0: lstat() no llamado o fallido */
+	unsigned char		d_type;															/* tipo devuelto por readdir(); DT_UNKNOWN si se desconoce */
 }	t_directory_entry;
 
 typedef struct s_directory_list
 {
 	const char			*directory_name;
 	t_directory_entry	*items;
-	size_t				count;      												/* entradas almacenadas */
-	size_t				capacity;   												/* espacio reservado, en número de entradas */
+	size_t				count;      													/* entradas almacenadas */
+	size_t				capacity;   													/* espacio reservado, en número de entradas */
 }	t_directory_list;
 
 /*
@@ -592,12 +623,12 @@ typedef struct s_directory_list
  */
 typedef struct s_print_widths
 {
-	size_t	nlink;																	/* ancho máximo de st_nlink (número de hard links) */
-	size_t	size;																	/* ancho máximo de st_size, en caracteres */
-	size_t	owner;																	/* ancho máximo del propietario (st_uid -> getpwuid()) */
-	size_t	group;																	/* ancho máximo del grupo (st_gid -> getgrgid()) */
-	size_t	major;																	/* ancho máximo del número major (inicialmente sus dígitos máximos; después incluye el relleno izquierdo para alinearlo con st_size) - identifica el controlador o tipo de dispositivo gestionado por el kernel */
-	size_t	minor;																	/* ancho máximo del número minor - identifica el dispositivo concreto o la unidad dentro de los gestionados por ese controlador */
+	size_t				nlink;															/* ancho máximo de st_nlink (número de hard links) */
+	size_t				size;															/* ancho máximo de st_size, en caracteres */
+	size_t				owner;															/* ancho máximo del propietario (st_uid -> getpwuid()) */
+	size_t				group;															/* ancho máximo del grupo (st_gid -> getgrgid()) */
+	size_t				major;															/* ancho máximo del número major (inicialmente sus dígitos máximos; después incluye el relleno izquierdo para alinearlo con st_size) - identifica el controlador o tipo de dispositivo gestionado por el kernel */
+	size_t				minor;															/* ancho máximo del número minor - identifica el dispositivo concreto o la unidad dentro de los gestionados por ese controlador */
 }	t_print_widths;
 
 
@@ -648,7 +679,7 @@ void	sort_operands(t_ctx *ctx, t_operand_list *operand_list);
 
 /* long_format.c */
 /* fase 1: preparación del listado */
-void	update_print_widths(const struct stat *st, t_print_widths *widths);
+void	update_print_widths(t_ctx *ctx, const struct stat *st, t_print_widths *widths);
 void	prepare_size_widths(t_print_widths *widths);
 /* fase 2: impresión del formato largo */
 /* 2a.- si metadatos (st) válidos - imprime utilizando los metadatos de lstat() */
@@ -656,13 +687,17 @@ void	print_long_format(t_ctx *ctx, const char *entry_name, const char *path, con
 /* 2b.- si metadatos (st) NO válidos - d_type y ? para los metadatos desconocidos */
 void	print_unknown_long_format(const char *entry_name, unsigned char d_type, const t_print_widths *widths);
 
+/* id_cache.c */
+const char	*get_user_name(t_ctx *ctx, uid_t uid);
+const char	*get_group_name(t_ctx *ctx, gid_t gid);
+
 /* long_format_utils.c */
 size_t	count_digits(size_t value);
 void	update_max_width(size_t width, size_t *max_width);
 void	format_file_mode(mode_t mode, char permissions[11]);
-void	print_file_owner(const struct stat *st, size_t width);
-void	print_file_group(const struct stat *st, size_t width);
-void	format_file_time(const struct stat *st,const struct timespec *now, char date[32]);
+void	print_file_owner(t_ctx *ctx, uid_t uid, size_t width);
+void	print_file_group(t_ctx *ctx, gid_t gid, size_t width);
+void	format_file_time(const struct stat *st, const struct timespec *now, char date[DATE_BUFFER_SIZE]);
 char	*read_link_target(t_ctx *ctx, const char *path, const struct stat *st);
 
 /* error.c */

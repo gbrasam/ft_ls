@@ -6,7 +6,7 @@
 /*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/31 12:41:10 by gebravo           #+#    #+#             */
-/*   Updated: 2026/11/09 18:30:25 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/26 17:15:25 by gebravo          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -182,11 +182,11 @@
  * números major/minor en lugar del tamaño habitual.
  * Su representación requiere un tratamiento específico.
  */
-void	update_print_widths(const struct stat *st, t_print_widths *widths)
+void	update_print_widths(t_ctx *ctx, const struct stat *st, t_print_widths *widths)
 {
-	size_t			digits;
-	struct passwd	*user_info;
-	struct group	*group_info;
+	size_t		digits;
+	const char	*user_info;
+	const char	*group_info;
 
 	/* st->st_nlink */
 	digits = count_digits(st->st_nlink);
@@ -228,19 +228,19 @@ void	update_print_widths(const struct stat *st, t_print_widths *widths)
 	}
 	
 	/* st->st_uid */
-	user_info = getpwuid(st->st_uid);
+	user_info = get_user_name(ctx, st->st_uid);
 	if (!user_info)
 		digits = count_digits((size_t)st->st_uid);
 	else
-		digits = strlen(user_info->pw_name);
+		digits = strlen(user_info);
 	update_max_width(digits, &widths->owner);
 
 	/* st->st_gid */
-	group_info = getgrgid(st->st_gid);
+	group_info = get_group_name(ctx, st->st_gid);
 	if (!group_info)
 		digits = count_digits((size_t)st->st_gid);
 	else
-		digits = strlen(group_info->gr_name);
+		digits = strlen(group_info);
 	update_max_width(digits, &widths->group);
 }
 
@@ -640,16 +640,23 @@ void	prepare_size_widths(t_print_widths *widths)
 void	print_long_format(t_ctx *ctx, const char *entry_name, const char *path, const struct stat *st, const t_print_widths *widths)
 {
 	char	permissions[11];
-	char	date[32];
+	char	date[DATE_BUFFER_SIZE];
 	char	*target;
 	
 
-	/* leer el destino antes de imprimir para evitar líneas incompletas */
+	/*
+	* Leer el destino antes de imprimir para evitar líneas incompletas.
+	*
+	* Si readlink() falla, los metadatos obtenidos mediante lstat()
+	* siguen siendo válidos y debemos mostrar la entrada sin su destino.
+	*
+	* Solo interrumpimos la impresión si se produce un error fatal.
+	*/
 	target = NULL;
 	if (S_ISLNK(st->st_mode))
 	{
 		target = read_link_target(ctx, path, st);
-		if (!target)
+		if (!target && ctx->fatal != FATAL_NONE)
 			return ;
 	}
 	
@@ -661,10 +668,10 @@ void	print_long_format(t_ctx *ctx, const char *entry_name, const char *path, con
 	printf("%*ju ", (int)widths->nlink, (uintmax_t)st->st_nlink);
 
 	/* 2.- print propietario */
-	print_file_owner(st, widths->owner);
+	print_file_owner(ctx, st->st_uid, widths->owner);
 
 	/* 3.- print grupo */
-	print_file_group(st, widths->group);
+	print_file_group(ctx, st->st_gid, widths->group);
 
 	/* 4.- print tamaño del archivo o identificador del dispositivo */
 	if (S_ISCHR(st->st_mode) || S_ISBLK(st->st_mode))

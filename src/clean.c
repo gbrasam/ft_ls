@@ -6,11 +6,35 @@
 /*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/07 13:37:12 by gebravo           #+#    #+#             */
-/*   Updated: 2026/10/19 17:10:38 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/26 11:15:25 by gebravo          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include "ft_ls.h"
+
+static void clean_id_cache(t_ctx *ctx)
+{
+	size_t	i;
+
+	i = 0;
+	while (i < ctx->uid_cache.count)
+	{
+		free(ctx->uid_cache.items[i].name);
+		ctx->uid_cache.items[i].name = NULL;
+		i++;
+	}
+
+	i = 0;
+	while (i < ctx->gid_cache.count)
+	{
+		free(ctx->gid_cache.items[i].name);
+		ctx->gid_cache.items[i].name = NULL;
+		i++;
+	}
+
+	ctx->uid_cache.count = 0;
+	ctx->gid_cache.count = 0;
+}
 
 /**
  * No libero individualmente ops->items[i], porque esos punteros apuntan a
@@ -18,7 +42,7 @@
  */
 void	clean_all(t_ctx *ctx, t_operands *ops)
 {
-	(void)ctx;
+	clean_id_cache(ctx);
 	free(ops->items);
 	ops->items = NULL;
 	ops->count = 0;

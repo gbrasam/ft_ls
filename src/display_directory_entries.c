@@ -6,7 +6,7 @@
 /*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/16 12:09:45 by gebravo           #+#    #+#             */
-/*   Updated: 2026/11/09 12:50:59 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/26 17:15:18 by gebravo          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -106,7 +106,7 @@
  * no imprime entradas, no convierte las unidades del total,
  * no aplica filtros de visibilidad ni ordena el listado.
  */
-static void	prepare_entries_info(const t_directory_list *directory_list, t_print_widths *widths, blkcnt_t *total_blocks)
+static void	prepare_entries_info(t_ctx *ctx, const t_directory_list *directory_list, t_print_widths *widths, blkcnt_t *total_blocks)
 {
 	size_t	i;
 
@@ -116,7 +116,7 @@ static void	prepare_entries_info(const t_directory_list *directory_list, t_print
 		if (directory_list->items[i].stat_ok)
 		{
 			/* widths */
-			update_print_widths(&directory_list->items[i].st, widths);
+			update_print_widths(ctx, &directory_list->items[i].st, widths);
 			/* total */
 			*total_blocks += directory_list->items[i].st.st_blocks;													/* sumar los st_blocks de todas las entradas válidas del directorio*/
 		}
@@ -280,7 +280,7 @@ static void	display_directory_entries(t_ctx *ctx, t_directory_list *directory_li
 	total_blocks = 0;
 	if (ctx->opts.l)
 	{
-		prepare_entries_info(directory_list, &widths, &total_blocks);
+		prepare_entries_info(ctx, directory_list, &widths, &total_blocks);
 		prepare_size_widths(&widths);
 		printf("total %jd\n", (intmax_t)convert_to_kib_blocks(total_blocks));
 	}

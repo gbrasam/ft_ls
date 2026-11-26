@@ -6,7 +6,7 @@
 /*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/15 16:09:05 by gebravo           #+#    #+#             */
-/*   Updated: 2026/11/10 10:40:05 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/26 17:15:15 by gebravo          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -61,7 +61,7 @@ static void handle_error(t_ctx *ctx, t_operand_list *operand_list)
  * OPS_ERROR queda excluido porque stat_ok == 0.
  * Esta función solo calcula anchos; no imprime nada.
  */
-static void	prepare_operand_widths(const t_operand_list *operand_list, t_print_widths *widths)
+static void	prepare_operand_widths(t_ctx *ctx, const t_operand_list *operand_list, t_print_widths *widths)
 {
 	size_t	i;
 
@@ -69,7 +69,7 @@ static void	prepare_operand_widths(const t_operand_list *operand_list, t_print_w
 	while (i < operand_list->count)
 	{
 		if (operand_list->items[i].stat_ok)
-			update_print_widths(&operand_list->items[i].st, widths);
+			update_print_widths(ctx, &operand_list->items[i].st, widths);
 		i++;
 	}
 }
@@ -100,10 +100,26 @@ static void	print_files(t_ctx *ctx, const t_operand_list *operand_list, const t_
 				print_long_format(ctx, operand_list->items[i].name, operand_list->items[i].name, &operand_list->items[i].st, widths);
 			else
 				fprintf(stdout, "%s\n", operand_list->items[i].name);
+			if (ctx->fatal != FATAL_NONE)
+				return ;
 			ctx->printed = true;
 		}
 		i++;
 	}
+}
+
+static bool	has_directory_operand(const t_operand_list *operand_list)
+{
+	size_t	i;
+
+	i = 0;
+	while (i < operand_list->count)
+	{
+		if (operand_list->items[i].kind == OPS_DIRECTORY)
+			return (true);
+		i++;
+	}
+	return (false);
 }
 
 static void	handle_files(t_ctx *ctx, t_operand_list *operand_list)
@@ -113,10 +129,17 @@ static void	handle_files(t_ctx *ctx, t_operand_list *operand_list)
 	init_print_widths(&widths);
 	if (ctx->opts.l)
 	{
-		prepare_operand_widths(operand_list, &widths);
+		prepare_operand_widths(ctx, operand_list, &widths);
 		prepare_size_widths(&widths);
 	}
 	print_files(ctx, operand_list, &widths);
+	if (ctx->fatal != FATAL_NONE || !ctx->printed)
+		return ;
+	if (has_directory_operand(operand_list))
+	{
+		putchar('\n');
+		ctx->printed = false;
+	}
 }
 
 /* -------------------------------------------------------- handle_directories -------------------------------------------------------- */
