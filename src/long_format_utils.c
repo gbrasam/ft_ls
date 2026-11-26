@@ -6,7 +6,7 @@
 /*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/31 12:41:10 by gebravo           #+#    #+#             */
-/*   Updated: 2026/11/26 16:10:45 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/26 17:40:05 by gebravo          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -646,6 +646,24 @@ void	format_file_time(const struct stat *st, const struct timespec *now, char da
 		snprintf(date, DATE_BUFFER_SIZE, "%jd", (intmax_t)st->st_mtim.tv_sec);
 }
 
+/*
+ * En un enlace simbólico, st_size indica normalmente la longitud
+ * en bytes del destino almacenado, pero no es una garantía absoluta.
+ * Si st_size <= 0, utilizamos LINK_BUFFER_INITIAL_SIZE como
+ * capacidad inicial alternativa (por ejemplo, en enlaces de /proc).
+ *
+ * st_size es de tipo off_t, normalmente un entero con signo,
+ * mientras que size_t es un entero sin signo. Antes de realizar
+ * la conversión y la suma, comprobamos que el valor sea representable.
+ *
+ * Reservamos un byte adicional respecto a st_size para distinguir
+ * una lectura completa de una posible truncación y evitar una
+ * segunda llamada innecesaria a readlink().
+ *
+ * readlink() no añade el terminador '\0'. Si n == size, ampliamos
+ * el búfer y repetimos la lectura. Al finalizar, n < size garantiza
+ * que podemos escribir el terminador dentro de la memoria reservada.
+ */
 char	*read_link_target(t_ctx *ctx, const char *path, const struct stat *st)
 {
 	ssize_t	n;																					/* numero de bytes copiados en el buffer (target) */
@@ -653,23 +671,20 @@ char	*read_link_target(t_ctx *ctx, const char *path, const struct stat *st)
 	char	*target;
 	char	*tmp;
 
-	/*
-	* 'st_size' indica normalmente la longitud en bytes del destino almacenado
-	* En un enlace simbólico, sin embargo no es una garantia absoluta
-	* Usamos 128 bytes como alternativa de inicialización si 'st->st_size' <= 0
-	* ¡! (cast) 'st->st_size' es de tipo 'off_t', normalmente un entero con signo
-	* mientras que 'size_t' es un entero sin signo
-	*/
 	if (st->st_size > 0)
-		size = (size_t)st->st_size;
+	{
+		/* evitar truncamientos en la conversión y desbordamientos en la suma */
+		if ((uintmax_t)st->st_size > SIZE_MAX - 1)
+		{
+			ctx->fatal = FATAL_NOMEM;
+			return (NULL);
+		}
+		size = (size_t)st->st_size + 1;
+	}
 	else
 		size = LINK_BUFFER_INITIAL_SIZE;
-	if (size == SIZE_MAX)																		/* comprobar no haya desbordamiento de (size + 1) en el malloc */
-	{
-		ctx->fatal = FATAL_NOMEM;
-		return (NULL);
-	}
-	target = malloc(sizeof(char) * (size + 1));													/* '+1' readlink() NO añade el terminador '\0' en el buffer (target) */											
+
+	target = malloc(sizeof(char) * size);
 	if (!target)
 	{
 		ctx->fatal = FATAL_NOMEM;
@@ -688,14 +703,14 @@ char	*read_link_target(t_ctx *ctx, const char *path, const struct stat *st)
 	 */
 	while ((size_t)n == size)																	/* 'n' son los bytes que ha copiado readlink() en el buffer (target) y 'size' es la capacidad disponible para guardar el destino. Si ambos son iguales no sabemos si el destino cabe justo o si se ha truncado, por eso ampliamos */
 	{
-		if (size > (SIZE_MAX - 1) / 2)
+		if (size > SIZE_MAX / 2)
 		{
 			free(target);
 			ctx->fatal = FATAL_NOMEM;
 			return (NULL);
 		}
 		size *= 2;																				/* duplicar -> estrategia habitual de crecimiento dinámico, porque reduce el número de ampliaciones */
-		tmp = realloc(target, size + 1);														/* usamos un puntero temporal (tmp) porque, si realloc() falla, el bloque original (target) sigue reservado y debemos liberarlo */
+		tmp = realloc(target, size);															/* usamos un puntero temporal (tmp) porque, si realloc() falla, el bloque original (target) sigue reservado y debemos liberarlo */
 		if (!tmp)
 		{
 			free(target);
