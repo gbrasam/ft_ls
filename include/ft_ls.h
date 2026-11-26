@@ -6,7 +6,7 @@
 /*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/30 12:05:33 by gebravo           #+#    #+#             */
-/*   Updated: 2026/11/26 17:15:08 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/26 17:55:40 by gebravo          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -31,7 +31,7 @@
 
 #define ID_CACHE_CAPACITY 			32														/* capacidad total (32 entradas) */
 #define DATE_BUFFER_SIZE			32
-#define HALF_YEAR_SECONDS			(365 * 24 * 60 * 60 / 2)
+#define HALF_YEAR_SECONDS			(31556952 / 2)											/* GNU ls utiliza medio año gregoriano medio (365,2425 días / 2) equivale a 15 778 476 segundos, no a 15 768 000 (365 * 24 * 60 * 60 / 2) */
 #define LINK_BUFFER_INITIAL_SIZE	128
 
 /**

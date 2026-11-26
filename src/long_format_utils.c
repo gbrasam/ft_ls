@@ -6,7 +6,7 @@
 /*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/10/31 12:41:10 by gebravo           #+#    #+#             */
-/*   Updated: 2026/11/26 17:40:05 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/26 17:55:38 by gebravo          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -542,16 +542,16 @@ static int	is_recent_file_time(const struct timespec *mtime, const struct timesp
 {
 	time_t	limit;
 
-	/* identificar fechas futuras */
-	if ((mtime->tv_sec > now->tv_sec) || ((mtime->tv_sec == now->tv_sec) && (mtime->tv_nsec > now->tv_nsec)))
+	/* excluir fechas iguales o posteriores al instante actual */
+	if ((mtime->tv_sec > now->tv_sec) || ((mtime->tv_sec == now->tv_sec) && (mtime->tv_nsec >= now->tv_nsec)))
 		return (0);
 
-	/* identificar fechas recientes - comprobar antigüedad de seis meses */
+	/* identificar fechas estrictamente posteriores al límite de seis meses */
 	limit = now->tv_sec - HALF_YEAR_SECONDS;
-	if ((mtime->tv_sec > limit) || ((mtime->tv_sec == limit) && (mtime->tv_nsec >= now->tv_nsec)))
+	if ((mtime->tv_sec > limit) || ((mtime->tv_sec == limit) && (mtime->tv_nsec > now->tv_nsec)))
 		return (1);
 
-	/* fechas antiguas */
+	/* fechas iguales o anteriores al límite */
 	return (0);
 }
 
