@@ -13,21 +13,15 @@
 #include "ft_ls.h"
 
 /*
- * Inicializa el contexto, procesa los argumentos y ejecuta el listado
- * si no se ha producido un error durante el análisis de opciones.
+ * Parses the arguments and runs the listing if no option error
+ * occurred.
  *
- * Antes de finalizar, comprueba explícitamente los errores de stdout.
- * Esto es necesario porque la salida puede permanecer en un búfer
- * y una escritura pendiente podría fallar al terminar el programa,
- * cuando ya no sería posible actualizar el código de salida.
+ * stdout errors are checked explicitly before exiting: a pending
+ * buffered write could fail at exit, when the exit status can no
+ * longer be updated.
  *
- * Los errores fatales se comunican por stderr antes de liberar
- * los recursos y devolver el estado final de ejecución.
- *
- * El estado de salida se conserva en ctx.status:
- * - 0: ejecución correcta.
- * - 1: errores no graves durante el listado.
- * - 2: errores graves o fatales.
+ * Returns ctx.status: 0 success, 1 minor errors, 2 serious or
+ * fatal errors.
  */
 int	main(int argc, char **argv)
 {

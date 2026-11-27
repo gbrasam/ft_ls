@@ -1,8 +1,5 @@
 /ft_ls
-/checkpoint
 /obj/
-CLAUDE.md
-/recursos/
-/test/
 *.pdf
 *.txt
+*.md

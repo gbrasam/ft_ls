@@ -41,52 +41,25 @@ static void	handle_subdirectories(t_ctx *ctx, t_directory_list *directory_list)
 }
 
 /*
- * Función coordinadora del procesamiento de un directorio.
+ * Processes one directory and coordinates its printing
+ * and the -R recursion.
  *
- * list_directory() gestiona el procesamiento de un directorio
- * concreto y coordina su impresión y la recursividad con -R.
+ * 1. init_directory_list(): initializes the entry storage.
+ * 2. load_directory_entries(): opens the directory, prints the
+ *    separator and header (only if opendir() succeeds), reads
+ *    and stores the entries and closes it.
+ * 3. If loading returns 0:
+ *    - handle_directory_entries(): sorts and prints the entries.
+ *    - Sets ctx->printed = true.
+ *    - With -R and no fatal error, recurses into the subdirectories:
+ *      the current entries are printed first, then each subdirectory.
+ *      "." and ".." are always skipped (even with -a) and symbolic
+ *      links to directories are not followed.
+ * 4. clean_directory_list(): always frees the entries,
+ *    even if loading failed.
  *
- * 1. init_directory_list()
- *    - Inicializa la estructura donde se almacenarán las entradas.
- *
- * 2. load_directory_entries()
- *    - Abre el directorio mediante opendir()
- *    - Si la apertura funciona:
- *      · Imprime el separador de bloques si 'ctx->printed'
- *      · Imprime la cabecera si 'ctx->headers'
- *      · Lee y almacena las entradas mediante 'readdir()'
- *      · Cierra el directorio mediante 'closedir()'
- *    - Si opendir() falla, no imprime separador ni cabecera
- *
- * 3. Si la carga devuelve 0:
- *    - handle_directory_entries():
- *      · Ordena las entradas según las opciones activas.
- *      · Calcula los anchos y los bloques para -l.
- *      · Imprime las entradas.
- *
- *    - Marca ctx->printed = true para indicar que el bloque
- *      del directorio ya se ha procesado.
- *
- *    - Si -R está activada y no hay error fatal:
- *      · Recorre las entradas en el orden establecido.
- *      · Excluye siempre "." y "..", incluso con -a.
- *      · Respeta la visibilidad de -a.
- *      · No sigue enlaces simbólicos a directorios.
- *      · Construye la ruta completa de cada subdirectorio.
- *      · Llama recursivamente a list_directory().
- *      · Libera la ruta reservada.
- *
- *    Primero se imprimen las entradas del directorio actual.
- *    Después se procesan sus subdirectorios.
- *
- * 4. clean_directory_list()
- *    - Libera las entradas almacenadas, incluso si falla
- *      la carga del directorio.
- *
- * IMPORTANTE:
- * - El separador y la cabecera se imprimen ANTES de readdir().
- * - Los errores de lstat() de las entradas se producen
- *   después de la cabecera del directorio correspondiente.
+ * IMPORTANT: the separator and header are printed BEFORE readdir(),
+ * so the entries' lstat() errors appear after their header.
  */
 void	list_directory(t_ctx *ctx, const char *directory_name, bool is_operand)
 {

@@ -13,34 +13,13 @@
 #include "ft_ls.h"
 
 /**
- * Inicializa el contexto general.
- * Se ejecuta antes de procesar los operandos.
+ * Initializes the general context, before processing the operands.
  *
- * (t_ctx){0} es un literal compuesto (compound literal) de C99.
- * Crea un objeto de tipo t_ctx inicializado mediante {0}.
- * No es un cast del entero 0 al tipo t_ctx.
+ * (t_ctx){0} is a C99 compound literal: every member, nested ones
+ * included, gets its zero value (NULL, 0, false, enum 0). Unlike
+ * memset(), it does not rely on NULL being represented by zero bytes.
  *
- * *ctx = (t_ctx){0} asigna ese objeto completo a la estructura
- * apuntada por ctx, inicializando también sus miembros anidados:
- * - Punteros: NULL.
- * - Enteros: 0.
- * - Booleanos: false.
- * - Enumeraciones: valor 0.
- *
- * A diferencia de memset(), la inicialización respeta los tipos
- * de C y no depende de que los punteros nulos se representen
- * internamente mediante bytes a cero.
- *
- * ctx->prog = prog copia la dirección almacenada en prog,
- * no la cadena a la que apunta. Ambos punteros comparten
- * la misma cadena, sin reservar memoria adicional.
- *
- * prog ---------+
- *               +--> "./ft_ls\0"
- * ctx->prog ----+
- *
- * ctx->fatal = FATAL_NONE establece explícitamente el estado
- * semántico inicial, sin depender del valor del enumerador.
+ * ctx->prog only copies the address of prog; no memory is allocated.
  */
 void	init_ctx(t_ctx *ctx, const char *prog)
 {
@@ -49,10 +28,6 @@ void	init_ctx(t_ctx *ctx, const char *prog)
 	ctx->fatal = FATAL_NONE;
 }
 
-/**
- * Inicializa la estructura que almacenará los operandos
- * obtenidos durante el parseo
- */
 void	init_ops(t_operands *ops)
 {
 	ops->items = NULL;
@@ -66,35 +41,14 @@ void	init_operand_list(t_operand_list *operand_list)
 }
 
 /**
- * Inicializa ctx->now únicamente cuando está activada la opción -l.
+ * Initializes ctx->now, only when -l is enabled.
  *
- * Se consulta el reloj una sola vez para disponer de una referencia
- * temporal común durante toda la ejecución.
- *
- * Con -l, ctx->now se comparará con st_mtim para decidir si mostramos
- * la hora o el año de modificación de cada archivo.
- *
- * Funcionamiento:
- * 1. Si -l no está activado, salir sin consultar el reloj.
- * 2. Si -l está activado, obtener la fecha actual.
- * 3. Si falla la consulta, registrar el error e impedir continuar.
- *
- * clock_gettime(clockid_t clockid, struct timespec *tp):
- * - Obtiene el tiempo del reloj indicado y lo guarda en *tp.
- * - Devuelve 0 si tiene éxito y -1 si falla (establece errno).
- *
- * CLOCK_REALTIME:
- * - Representa la fecha y hora del sistema desde la época Unix.
- * - Puede cambiar si se ajusta el reloj del sistema.
- * - Permite comparar ctx->now con st_mtim.
- *
- * CLOCK_MONOTONIC:
- * - Se utiliza para medir intervalos de tiempo.
- * - No representa fechas de calendario.
- * - No sufre saltos por cambios manuales de la hora del sistema.
- *
- * &ctx->now proporciona la dirección de la estructura timespec
- * donde clock_gettime() guardará segundos y nanosegundos.
+ * The clock is read once, so the whole run shares the same time
+ * reference; it is compared with st_mtim to decide whether the
+ * time or the year is shown.
+ * CLOCK_REALTIME is used because it gives calendar time, comparable
+ * with st_mtim (CLOCK_MONOTONIC does not).
+ * On failure, saves errno and sets FATAL_CLOCK.
  */
 void	init_long_format_time(t_ctx *ctx)
 {

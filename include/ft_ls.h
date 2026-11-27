@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   ft_ls.h                                            :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: gebravo <gebravo@student.42.fr>            +#+  +:+       +#+        */
+/*   By: gebravo- <gebravo-@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/09/30 12:05:33 by gebravo           #+#    #+#             */
-/*   Updated: 2026/11/26 17:55:40 by gebravo          ###   ########.fr       */
+/*   Updated: 2026/11/27 12:10:05 by gebravo-         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -23,32 +23,31 @@
 #include <stdint.h>
 #include <time.h>
 #include <sys/types.h>
-#include <pwd.h>																			/* getpwuid() información de un usuario por su UID */
-#include <grp.h>																			/* getgrgid() información de un grupo por su GID */
-#include <sys/sysmacros.h>																	/* major() y minor() */
-#include <inttypes.h>																		/* no existe un especificador de printf() específico para blkcnt_t -> '%jd' es una forma portable de imprimir un entero con signo como blkcnt_t, convirtiéndolo a intmax_t */
+#include <pwd.h>																			/* getpwuid(): user information by UID */
+#include <grp.h>																			/* getgrgid(): group information by GID */
+#include <sys/sysmacros.h>																	/* major() and minor() */
+#include <inttypes.h>																		/* printf() has no specifier for blkcnt_t: '%jd' with a cast to intmax_t prints it portably */
 #include <stdbool.h>
 
-#define ID_CACHE_CAPACITY 			32														/* capacidad total (32 entradas) */
+#define ID_CACHE_CAPACITY 			32														/* total capacity (32 entries) */
 #define DATE_BUFFER_SIZE			32
-#define HALF_YEAR_SECONDS			(31556952 / 2)											/* GNU ls utiliza medio año gregoriano medio (365,2425 días / 2) equivale a 15 778 476 segundos, no a 15 768 000 (365 * 24 * 60 * 60 / 2) */
+#define HALF_YEAR_SECONDS			(31556952 / 2)											/* GNU ls uses half an average Gregorian year (365.2425 days / 2) = 15,778,476 s, not 15,768,000 s (365 * 24 * 60 * 60 / 2) */
 #define LINK_BUFFER_INITIAL_SIZE	128
 
 /**
- * t_argkind representa la clase de argumento de la línea de comandos.
- * Uso interno de parser.c.
+ * t_argkind is the kind of a command-line argument.
+ * Used internally by parser.c.
  *
- * ARG_SHORT       (=0) -> opción corta: "-a", "-l", "-lat", etc.
+ * ARG_SHORT       (=0) -> short option: "-a", "-l", "-lat", etc.
  *
- * ARG_LONG        (=1) -> opción larga: "--algo".
- *                         Necesitamos reconocer estos argumentos como una
- *                         categoría distinta para poder rechazarlos
- *                         correctamente -> error.
+ * ARG_LONG        (=1) -> long option: "--something".
+ *                         It is recognized as a separate category
+ *                         so it can be rejected properly -> error.
  *
- * ARG_OPERAND     (=2) -> operando: "dir", "file", "-", "", etc.
+ * ARG_OPERAND     (=2) -> operand: "dir", "file", "-", "", etc.
  *
- * ARG_END_OPTIONS (=3) -> fin de las opciones: "--".
- *                         A partir de aquí, todo es operando.
+ * ARG_END_OPTIONS (=3) -> end of options: "--".
+ *                         Everything after it is an operand.
  */
 typedef enum e_argkind
 {
@@ -66,42 +65,42 @@ typedef enum e_operand_kind
 }	t_operand_kind;
 
 /**
- * t_fatal identifica los errores que obligan a detener el procesamiento.
+ * t_fatal identifies the errors that force processing to stop.
  *
- * FATAL_NONE   (=0) -> no hay error fatal
- * FATAL_OPTION (=1) -> opción de línea de comandos no válida
- * FATAL_NOMEM  (=2) -> fallo al reservar memoria dinámica
- * FATAL_CLOCK  (=3) -> fallo al consultar el reloj del sistema
- * FATAL_WRITE  (=4) -> fallo al escribir la salida
+ * FATAL_NONE   (=0) -> no fatal error
+ * FATAL_OPTION (=1) -> invalid command-line option
+ * FATAL_NOMEM  (=2) -> dynamic memory allocation failure
+ * FATAL_CLOCK  (=3) -> failure reading the system clock
+ * FATAL_WRITE  (=4) -> failure writing the output
  *
- * DIFERENCIA ENTRE ERRORES RECUPERABLES Y FATALES
+ * RECOVERABLE VS FATAL ERRORS
  *
- * Error recuperable:
- * - El error ha ocurrido, pero podemos continuar procesando.
- * - No establece ctx->fatal.
- * - Actualiza ctx->status según su gravedad (1 o 2).
+ * Recoverable error:
+ * - The error happened, but processing can continue.
+ * - Does not set ctx->fatal.
+ * - Updates ctx->status according to its severity (1 or 2).
  *
- * Ejemplos:
- * - lstat() falla sobre una entrada encontrada con readdir():
- *   status = 1; continuamos con las demás entradas.
- * - Un operando de argv no existe:
- *   status = 2; continuamos con los demás operandos.
+ * Examples:
+ * - lstat() fails on an entry found with readdir():
+ *   status = 1; continue with the remaining entries.
+ * - An argv operand does not exist:
+ *   status = 2; continue with the remaining operands.
  *
- * Error fatal:
- * - Impide continuar el procesamiento normal.
- * - Establece ctx->fatal con la causa del error.
- * - report_fatal() establece status = 2 y muestra el mensaje.
- * - Fallo al consultar el reloj: FATAL_CLOCK.
+ * Fatal error:
+ * - Prevents normal processing from continuing.
+ * - Sets ctx->fatal to the cause of the error.
+ * - report_fatal() sets status = 2 and prints the message.
  *
- * Ejemplos:
- * - Opción no válida: FATAL_OPTION.
- * - Fallo de memoria: FATAL_NOMEM.
- * - Fallo al escribir la salida: FATAL_WRITE.
+ * Examples:
+ * - Invalid option: FATAL_OPTION.
+ * - Memory failure: FATAL_NOMEM.
+ * - Clock failure: FATAL_CLOCK.
+ * - Output write failure: FATAL_WRITE.
  *
- * IMPORTANTE:
- * status = 2 no implica necesariamente un error fatal.
- * ctx->status indica la gravedad del error.
- * ctx->fatal indica si debemos detenernos y por qué.
+ * IMPORTANT:
+ * status = 2 does not necessarily mean a fatal error.
+ * ctx->status tells how severe the error is.
+ * ctx->fatal tells whether we must stop, and why.
  */
 typedef enum e_fatal
 {
@@ -113,13 +112,13 @@ typedef enum e_fatal
 }	t_fatal;
 
 /**
- * t_opts agrupa el estado de las opciones (flags) obligatorias
- * del subject (Chapter V Mandatory Part).
+ * t_opts holds the state of the mandatory options (flags)
+ * of the subject (Chapter V Mandatory Part).
  *
- * 1 = opción activada
- * 0 = opción desactivada
+ * 1 = option enabled
+ * 0 = option disabled
  *
- * Por ejemplo, al ejecutar:
+ * For example, running:
  * ./ft_ls -la
  *
  * l     = 1
@@ -145,8 +144,8 @@ typedef struct s_uid_cache_entry
 
 typedef struct s_uid_cache
 {
-	t_uid_cache_entry	items[ID_CACHE_CAPACITY];											/* ID_CACHE_CAPACITY capacidad total (32 entradas) */
-	size_t				count;																/* número de entradas ocupadas (inicialmente 0) */
+	t_uid_cache_entry	items[ID_CACHE_CAPACITY];											/* total capacity: ID_CACHE_CAPACITY (32 entries) */
+	size_t				count;																/* number of used entries (initially 0) */
 }	t_uid_cache;
 
 typedef struct s_gid_cache_entry
@@ -157,63 +156,63 @@ typedef struct s_gid_cache_entry
 
 typedef struct s_gid_cache
 {
-	t_gid_cache_entry	items[ID_CACHE_CAPACITY];											/* ID_CACHE_CAPACITY capacidad total (32 entradas) */
-	size_t				count;																/* número de entradas ocupadas (inicialmente 0) */
+	t_gid_cache_entry	items[ID_CACHE_CAPACITY];											/* total capacity: ID_CACHE_CAPACITY (32 entries) */
+	size_t				count;																/* number of used entries (initially 0) */
 }	t_gid_cache;
 
 /**
- * Contexto de la ejecución.
+ * Execution context.
  *
- * opts     qué opciones están activadas
- * *prog    nombre del programa, prefijo de los mensajes de error
- * invalid  apunta a la información de una opción no admitida:
- *          - opción corta: apunta al carácter inválido
- *          - opción larga: apunta al argumento completo
- *          No modifica la cadena original ni reserva memoria.
- * status (*) código con el que terminará el programa (0, 1 o 2)
- *			0 = ejecución correcta, sin errores
- *			1 = problema menor, p. ej. no poder acceder a un subdirectorio con -R
- *			2 = problema grave: opción no válida, operando de argv inaccesible, sin memoria
- * printed  indica si ya hemos impreso algo (un bloque en stdout) anteriormente
- * headers  indica si debemos imprimir el nombre del directorio como cabecera
- * fatal    indica si ha ocurrido un error que obliga a detenerse
- * now      fecha y hora actual de referencia (struct timespec).
- *          Se inicializa una sola vez en init_long_format_time(),
- *          únicamente con -l, para decidir cómo mostrar la fecha
- *          de modificación de los archivos.
+ * opts     which options are enabled
+ * *prog    program name, prefix of the error messages
+ * invalid  points to the information of an unsupported option:
+ *          - short option: points to the invalid character
+ *          - long option: points to the whole argument
+ *          It does not modify the original string or allocate memory.
+ * status (*) exit code of the program (0, 1 or 2)
+ *			0 = successful run, no errors
+ *			1 = minor problem, e.g. a subdirectory cannot be accessed with -R
+ *			2 = serious problem: invalid option, inaccessible argv operand, out of memory
+ * printed  whether something (a block on stdout) has already been printed
+ * headers  whether the directory name must be printed as a header
+ * fatal    whether an error occurred that forces us to stop
+ * now      current reference date and time (struct timespec).
+ *          Initialized only once, in init_long_format_time(),
+ *          and only with -l, to decide how to display the
+ *          modification date of the files.
  *
- * IMPORTANTE: status = 2 no significa necesariamente error fatal.
- * Puede haber un error recuperable, establecer status = 2 y continuar
- * procesando el resto de operandos.
+ * IMPORTANT: status = 2 does not necessarily mean a fatal error.
+ * A recoverable error can set status = 2 and processing
+ * continues with the remaining operands.
  *
- * Acceso a los miembros:
- * - Si tenemos un puntero: t_ctx *ctx; -> ctx->prog
- *   (equivalente a (*ctx).prog)
- * - Si tenemos la struct:  t_ctx ctx;  -> ctx.prog
- * 
+ * Member access:
+ * - Through a pointer: t_ctx *ctx; -> ctx->prog
+ *   (equivalent to (*ctx).prog)
+ * - Through the struct:  t_ctx ctx;  -> ctx.prog
+ *
  * (*) status
- * GNU ls distingue la gravedad de los errores:
+ * GNU ls distinguishes the severity of the errors:
  *
- * - status = 0: no se han producido errores.
- * - status = 1: error menor al procesar una entrada encontrada dentro
- *   de un directorio (por ejemplo, lstat() falla sobre una entrada
- *   obtenida mediante readdir()).
- * - status = 2: error grave, por ejemplo, cuando no se puede acceder
- *   a un operando solicitado directamente en argv.
+ * - status = 0: no errors occurred.
+ * - status = 1: minor error while processing an entry found inside
+ *   a directory (e.g. lstat() fails on an entry returned
+ *   by readdir()).
+ * - status = 2: serious error, e.g. an operand given directly
+ *   in argv cannot be accessed.
  *
- * ctx->status es global a toda la ejecución de ft_ls, no pertenece
- * a cada operando ni a cada entrada del directorio.
+ * ctx->status is global to the whole ft_ls run; it does not belong
+ * to each operand or to each directory entry.
  *
- * Por tanto, debe conservar el error de mayor gravedad encontrado:
- * si ya vale 2 por un error anterior, un error menor posterior
- * no debe reducirlo a 1.
+ * Therefore it must keep the most severe error found:
+ * if it is already 2 because of a previous error, a later minor
+ * error must not lower it to 1.
  *
- * Solo establecemos status = 1 cuando su valor actual es 0.
- * Si ya vale 1 o 2, lo mantenemos.
+ * status = 1 is set only when its current value is 0.
+ * If it is already 1 or 2, it is kept.
  *
- * El fallo de lstat() no es fatal para el procesamiento:
- * conservamos el nombre de la entrada, dejamos stat_ok = 0
- * y continuamos con las demás entradas del directorio.
+ * An lstat() failure is not fatal for processing:
+ * the entry name is kept, stat_ok stays 0
+ * and processing continues with the remaining directory entries.
  */
 typedef struct s_ctx
 {
@@ -227,7 +226,7 @@ typedef struct s_ctx
 	bool				printed;
 	bool				headers;
 	t_fatal				fatal;
-	int					error_errno;													/* errno asociado al error fatal de la ejecución */
+	int					error_errno;													/* errno of the fatal error of the run */
 	struct timespec		now;
 
 }	t_ctx;
@@ -236,9 +235,9 @@ typedef struct s_operand_info
 {
 	const char			*name;
 	t_operand_kind		kind;
-	int					err;															/* errno asociado al error de este operando */
+	int					err;															/* errno of this operand's error */
 	struct stat			st;
-	int					stat_ok;														/* 1: st válido; 0: lstat() no llamado o fallido */
+	int					stat_ok;														/* 1: st valid; 0: lstat() not called or failed */
 }	t_operand_info;
 
 typedef struct s_operand_list
@@ -248,19 +247,19 @@ typedef struct s_operand_list
 }	t_operand_list;
 
 /**
- * Guardar los operandos en su orden
- * Durante el parseo, no debemos perder el orden en el que el usuario escribió
- * los operandos
+ * Stores the operands in their original order.
+ * During parsing we must not lose the order in which the user
+ * wrote the operands.
  *
- * Ejemplo:
- * ./ft_ls -a dir2 fichero dir1
+ * Example:
+ * ./ft_ls -a dir2 file dir1
  *
- * ctx->opts	a = 1, resto = 0
- * ops			["dir2", "fichero", "dir1"]
+ * ctx->opts	a = 1, rest = 0
+ * ops			["dir2", "file", "dir1"]
  *
- * El contexto contiene el estado que necesita compartir el programa,
- * mientras que ops almacena el resultado del parseo relativo a los operandos:
- * cuáles escribió el usuario y en qué orden.
+ * The context holds the state the program needs to share,
+ * while ops stores the parsing result for the operands:
+ * which ones the user wrote and in what order.
  */
 typedef struct s_operands
 {
@@ -268,369 +267,365 @@ typedef struct s_operands
 	size_t				count;
 }	t_operands;
 
-
 /*
- * METADATOS DE UNA ENTRADA DE DIRECTORIO: struct stat
+ * METADATA OF A DIRECTORY ENTRY: struct stat
  *
- * st es una estructura que almacena los metadatos del archivo.
- * Cuando una función recibe const struct stat *st, recibe
- * un puntero a esa estructura y no puede modificarla a través de él.
+ * st is a structure that stores the file metadata.
+ * When a function receives const struct stat *st, it receives
+ * a pointer to that structure and cannot modify it through it.
  *
- * PRINCIPALES CAMPOS DE struct stat (LINUX)
+ * MAIN FIELDS OF struct stat (LINUX)
  *
- * Tipo             Campo       Significado                  Formato  Conversión
+ * Type             Field       Meaning                      Format   Conversion
  * -----------------------------------------------------------------------------------
- * mode_t           st_mode     Tipo de archivo y permisos   %jo      (uintmax_t) octal sin signo
- * off_t            st_size     Tamaño lógico en bytes       %jd      (intmax_t) decimal con signo
- * dev_t            st_rdev     Identificador de dispositivo N/A      major() / minor()
- * struct timespec  st_mtim     Última modificación          N/A      localtime_r()
- * uid_t            st_uid      ID del propietario           %ju      (uintmax_t) decimal sin signo
- * gid_t            st_gid      ID del grupo                 %ju      (uintmax_t) decimal sin signo
- * nlink_t          st_nlink    Número de enlaces duros      %ju      (uintmax_t) decimal sin signo
- * blkcnt_t         st_blocks   Bloques de 512 B (Linux)     %jd      (intmax_t) decimal con signo
+ * mode_t           st_mode     File type and permissions    %jo      (uintmax_t) unsigned octal
+ * off_t            st_size     Logical size in bytes        %jd      (intmax_t) signed decimal
+ * dev_t            st_rdev     Device identifier            N/A      major() / minor()
+ * struct timespec  st_mtim     Last modification            N/A      localtime_r()
+ * uid_t            st_uid      Owner ID                     %ju      (uintmax_t) unsigned decimal
+ * gid_t            st_gid      Group ID                     %ju      (uintmax_t) unsigned decimal
+ * nlink_t          st_nlink    Number of hard links         %ju      (uintmax_t) unsigned decimal
+ * blkcnt_t         st_blocks   512 B blocks (Linux)         %jd      (intmax_t) signed decimal
  *
- * %jd  -> Entero decimal con signo (intmax_t).
- * %ju  -> Entero decimal sin signo (uintmax_t).
- * %jo  -> Entero octal sin signo (uintmax_t).
+ * %jd  -> Signed decimal integer (intmax_t).
+ * %ju  -> Unsigned decimal integer (uintmax_t).
+ * %jo  -> Unsigned octal integer (uintmax_t).
  *
- * <stdint.h> define intmax_t y uintmax_t.
- * <inttypes.h> proporciona también las macros de formato PRI...
+ * <stdint.h> defines intmax_t and uintmax_t.
+ * <inttypes.h> also provides the PRI... format macros.
  *
- * TIPOS DE DATOS Y CÁLCULO DE DÍGITOS
+ * DATA TYPES AND DIGIT COUNTING
  *
- * Aunque los campos tengan tipos diferentes, podemos utilizar
- * una misma función para contar los dígitos de sus valores
- * enteros no negativos, siempre que la conversión a size_t
- * sea adecuada.
+ * Although the fields have different types, the same function
+ * can count the digits of their non-negative integer values,
+ * as long as the conversion to size_t is appropriate.
  *
- * st_size es de tipo off_t, normalmente con signo.
- * Si su valor fuera negativo, habría que tratarlo expresamente
- * antes de convertirlo a size_t.
+ * st_size is of type off_t, usually signed.
+ * A negative value must be handled explicitly
+ * before converting it to size_t.
  *
- * st_mtim es una estructura timespec, no un número entero.
- * Su tratamiento es diferente al de los campos numéricos.
+ * st_mtim is a timespec structure, not an integer.
+ * It is handled differently from the numeric fields.
  *
- * st_rdev es de tipo dev_t y representa un identificador
- * de dispositivo, no un tamaño en bytes.
+ * st_rdev is of type dev_t and represents a device
+ * identifier, not a size in bytes.
  *
- * DIFERENCIA ENTRE st_size Y st_blocks
+ * st_size VS st_blocks
  *
  * st_size:
- * - Representa el tamaño lógico del archivo en bytes.
- * - Se utiliza para calcular el ancho de la columna de tamaño
- *   cuando se imprime el formato largo (-l).
- * - En archivos de dispositivo, ls -l muestra major, minor
- *   en lugar de st_size.
+ * - Logical size of the file in bytes.
+ * - Used to compute the width of the size column
+ *   in long format (-l).
+ * - For device files, ls -l shows major, minor
+ *   instead of st_size.
  *
  * st_blocks:
- * - Representa el espacio asignado en unidades de 512 bytes
- *   en Linux.
- * - Se utiliza para calcular el total que aparece al listar
- *   directorios con -l.
+ * - Allocated space, in 512-byte units on Linux.
+ * - Used to compute the total shown when listing
+ *   directories with -l.
  *
- * Ejemplo:
- * Un archivo puede tener:
+ * Example:
+ * A file may have:
  * - st_size = 1000 bytes.
- * - st_blocks = 8 bloques de 512 bytes = 4096 bytes asignados.
+ * - st_blocks = 8 blocks of 512 bytes = 4096 bytes allocated.
  *
- * DISPOSITIVOS ESPECIALES: st_rdev, major() y minor()
+ * SPECIAL DEVICES: st_rdev, major() and minor()
  *
- * En Linux, algunos archivos representan dispositivos.
- * Su tipo se identifica mediante st_mode:
+ * On Linux, some files represent devices.
+ * Their type is identified through st_mode:
  *
- * - S_ISCHR(st_mode): dispositivo de caracteres (c).
- * - S_ISBLK(st_mode): dispositivo de bloques (b).
+ * - S_ISCHR(st_mode): character device (c).
+ * - S_ISBLK(st_mode): block device (b).
  *
- * Para estos archivos, ls -l no muestra st_size.
- * En su lugar, muestra dos números: major, minor.
+ * For these files, ls -l does not show st_size.
+ * Instead, it shows two numbers: major, minor.
  *
  * st_rdev:
- * - Es un campo de struct stat, de tipo dev_t.
- * - Contiene el identificador del dispositivo representado.
- * - No debe confundirse con st_dev, que identifica el
- *   dispositivo donde reside el propio archivo.
+ * - A struct stat field of type dev_t.
+ * - Holds the identifier of the represented device.
+ * - Not to be confused with st_dev, which identifies the
+ *   device on which the file itself resides.
  *
- * major() y minor():
- * - No son campos de struct stat.
- * - Son macros que extraen los componentes de st_rdev en Linux.
- * - major(): identifica el controlador o grupo de dispositivos.
- * - minor(): identifica el dispositivo dentro de ese grupo.
+ * major() and minor():
+ * - They are not struct stat fields.
+ * - They are macros that extract the components of st_rdev on Linux.
+ * - major(): identifies the driver or device group.
+ * - minor(): identifies the device within that group.
  *
- * En Linux se declaran mediante:
+ * On Linux they are declared in:
  *
  * #include <sys/sysmacros.h>
  *
- * Ejemplo:
+ * Example:
  *
  * ls -l /dev/null
  * crw-rw-rw- 1 root root 1, 3 Oct  8 13:53 /dev/null
  *
- * - c: dispositivo de caracteres.
+ * - c: character device.
  * - 1: major.
  * - 3: minor.
  *
- * En C:
+ * In C:
  *
  * major(st->st_rdev)
  * minor(st->st_rdev)
  *
- * Para imprimir sus valores decimales podemos convertirlos
- * a uintmax_t y utilizar el formato %ju.
+ * To print their decimal values, cast them
+ * to uintmax_t and use the %ju format.
  *
- * IMPORTANTE PARA ft_ls:
+ * IMPORTANT FOR ft_ls:
  *
- * - Archivos normales: imprimir st_size.
- * - Directorios: imprimir st_size.
- * - Enlaces simbólicos: imprimir st_size del propio enlace.
- * - Dispositivos de caracteres: imprimir major, minor.
- * - Dispositivos de bloques: imprimir major, minor.
+ * - Regular files: print st_size.
+ * - Directories: print st_size.
+ * - Symbolic links: print st_size of the link itself.
+ * - Character devices: print major, minor.
+ * - Block devices: print major, minor.
  *
- * La preparación de los anchos de -l debe contemplar:
+ * Preparing the -l widths must take into account:
  *
- * - El ancho máximo de los tamaños (st_size).
- * - El ancho máximo de major.
- * - El ancho máximo de minor.
- * - El ancho total necesario para representar major, minor.
+ * - The maximum width of the sizes (st_size).
+ * - The maximum width of major.
+ * - The maximum width of minor.
+ * - The total width needed to represent major, minor.
  *
- * La columna compartida por tamaños e identificadores
- * debe tener espacio suficiente para ambos formatos.
+ * The column shared by sizes and device identifiers
+ * must have enough room for both formats.
  *
- * UTILIZACIÓN DE LOS METADATOS EN ft_ls
+ * USE OF THE METADATA IN ft_ls
  *
- * -l: utiliza el tipo de archivo, permisos, número de enlaces,
- *     propietario, grupo, tamaño o identificador de dispositivo
- *     (major, minor) y fecha de modificación para imprimir
- *     el formato largo.
+ * -l: uses the file type, permissions, number of links,
+ *     owner, group, size or device identifier
+ *     (major, minor) and modification date to print
+ *     the long format.
  *
- * -t: utiliza st_mtim para ordenar los archivos según
- *     su fecha y hora de última modificación.
+ * -t: uses st_mtim to sort the files by their
+ *     last modification date and time.
  *
- * -R: utiliza S_ISDIR(st.st_mode) para identificar directorios
- *     y decidir si debe descender recursivamente, teniendo
- *     en cuenta las reglas de seguimiento de enlaces simbólicos.
+ * -R: uses S_ISDIR(st.st_mode) to identify directories
+ *     and decide whether to recurse into them, following
+ *     the rules for symbolic links.
  *
- * OBTENCIÓN DE LOS METADATOS: lstat()
+ * GETTING THE METADATA: lstat()
  *
- * Los metadatos de cada entrada se obtienen mediante lstat().
+ * The metadata of each entry is obtained with lstat().
  *
  * lstat(const char *path, struct stat *buf):
- * - path: ruta de la entrada que queremos consultar.
- * - buf: dirección de la estructura donde guardar los metadatos.
- * - Devuelve 0 si tiene éxito.
- * - Devuelve -1 si falla y establece errno.
+ * - path: path of the entry to query.
+ * - buf: address of the structure where the metadata is stored.
+ * - Returns 0 on success.
+ * - Returns -1 on failure and sets errno.
  *
- * Para consultar una entrada de un directorio, construimos
- * su ruta mediante build_path().
+ * To query a directory entry, its path is built
+ * with build_path().
  *
- * Ejemplo:
- * - Directorio: "src"
- * - Nombre de la entrada: "clean.c"
- * - Ruta construida: "src/clean.c"
+ * Example:
+ * - Directory: "src"
+ * - Entry name: "clean.c"
+ * - Built path: "src/clean.c"
  *
- * path = build_path(directorio, entry->name);
+ * path = build_path(directory, entry->name);
  * lstat(path, &entry->st);
  *
- * IMPORTANTE:
- * - lstat() consulta los metadatos del propio archivo.
- * - Si la entrada es un enlace simbólico, no sigue el enlace
- *   hasta su destino.
- * - Si lstat() funciona, entry->st contiene los metadatos
- *   del propio enlace simbólico, no los de su destino.
- * - La memoria reservada por build_path() debe liberarse
- *   mediante free(path) cuando ya no se necesite.
+ * IMPORTANT:
+ * - lstat() queries the metadata of the file itself.
+ * - If the entry is a symbolic link, it does not follow
+ *   the link to its target.
+ * - If lstat() succeeds, entry->st holds the metadata
+ *   of the symbolic link itself, not of its target.
+ * - The memory allocated by build_path() must be freed
+ *   with free(path) once it is no longer needed.
  *
- * DIFERENCIA ENTRE LAS ENTRADAS Y LOS OPERANDOS
+ * DIRECTORY ENTRIES VS OPERANDS
  *
- * Las entradas de directorio se consultan mediante lstat().
+ * Directory entries are queried with lstat().
  *
- * Los operandos recibidos por argv tienen una clasificación
- * diferente, implementada en get_operand_info(), que utiliza
- * stat() y lstat() según el caso.
+ * Operands received through argv are classified
+ * differently, in get_operand_info(), which uses
+ * stat() and lstat() depending on the case.
  *
- * Por tanto, no debemos confundir la obtención de metadatos
- * de una entrada con la clasificación de los operandos.
+ * Getting the metadata of an entry must therefore not be
+ * confused with classifying the operands.
  *
- * TIPO DE ENTRADA: d_type
+ * ENTRY TYPE: d_type
  *
- * readdir() devuelve un puntero a struct dirent, que contiene,
- * entre otros campos, el nombre (d_name) y el tipo (d_type).
+ * readdir() returns a pointer to struct dirent, which contains,
+ * among other fields, the name (d_name) and the type (d_type).
  *
- * En Linux, d_type es de tipo unsigned char.
- * Es un valor entero sin signo, no un carácter de texto.
+ * On Linux, d_type is of type unsigned char.
+ * It is an unsigned integer value, not a text character.
  *
- * VALORES HABITUALES DE d_type:
+ * COMMON d_type VALUES:
  *
- *   DT_REG     Archivo regular                 (-)
- *   DT_DIR     Directorio                      (d)
- *   DT_LNK     Enlace simbólico                (l)
- *   DT_CHR     Dispositivo de caracteres       (c)
- *   DT_BLK     Dispositivo de bloques          (b)
- *   DT_FIFO    Tubería con nombre (FIFO)       (p)
+ *   DT_REG     Regular file                    (-)
+ *   DT_DIR     Directory                       (d)
+ *   DT_LNK     Symbolic link                   (l)
+ *   DT_CHR     Character device                (c)
+ *   DT_BLK     Block device                    (b)
+ *   DT_FIFO    Named pipe (FIFO)               (p)
  *   DT_SOCK    Socket                          (s)
- *   DT_UNKNOWN Tipo desconocido                (?)
+ *   DT_UNKNOWN Unknown type                    (?)
  *
- * Los caracteres entre paréntesis son los que representan
- * esos tipos en la primera posición del formato largo (-l).
- * No son los valores numéricos de las constantes DT_*.
+ * The characters in parentheses are the ones that represent
+ * these types in the first position of the long format (-l).
+ * They are not the numeric values of the DT_* constants.
  *
- * LIMITACIONES DE d_type:
+ * LIMITATIONS OF d_type:
  *
- * d_type no siempre permite conocer el tipo de entrada.
- * Algunos sistemas de archivos devuelven DT_UNKNOWN.
+ * d_type does not always tell the entry type.
+ * Some file systems return DT_UNKNOWN.
  *
- * Además, d_type no contiene permisos, propietario, grupo,
- * tamaño ni fechas. Para obtenerlos necesitamos lstat().
+ * In addition, d_type holds no permissions, owner, group,
+ * size or dates. lstat() is needed to get them.
  *
- * ¿POR QUÉ GUARDAMOS d_type?
+ * WHY IS d_type STORED?
  *
- * readdir() puede encontrar una entrada, pero lstat() puede
- * fallar después, por ejemplo, si otro proceso elimina
- * el archivo entre ambas llamadas.
+ * readdir() may find an entry, but lstat() may fail
+ * afterwards, e.g. if another process removes
+ * the file between both calls.
  *
- * Si lstat() falla, no disponemos de metadatos válidos en st,
- * pero podemos conservar el nombre y el tipo obtenido
- * previamente mediante readdir().
+ * If lstat() fails, st holds no valid metadata,
+ * but the name and the type obtained earlier
+ * through readdir() can be kept.
  *
- * Por eso guardamos d_type en t_directory_entry.
+ * That is why d_type is stored in t_directory_entry.
  *
- * No guardamos toda la estructura struct dirent:
- * únicamente copiamos los datos que necesitamos.
+ * The whole struct dirent is not stored:
+ * only the needed data is copied.
  *
- * - name: copia del nombre obtenido de d_name.
- * - d_type: copia del tipo indicado por readdir().
+ * - name: copy of the name obtained from d_name.
+ * - d_type: copy of the type reported by readdir().
  *
- * Esto permite representar el tipo en ls -l cuando sea
- * conocido, aunque los demás campos sean desconocidos.
+ * This allows ls -l to show the type when it is
+ * known, even if the other fields are unknown.
  *
- * Ejemplo:
+ * Example:
  *
- *   name    = "archivo.txt"
+ *   name    = "file.txt"
  *   d_type  = DT_REG
  *   stat_ok = 0
  *
- * readdir() encontró "archivo.txt" y lo identificó como
- * archivo regular, pero lstat() no proporcionó sus metadatos.
+ * readdir() found "file.txt" and identified it as a
+ * regular file, but lstat() did not provide its metadata.
  *
- * Podemos utilizar '-' como carácter de tipo y '?' para
- * representar los permisos y otros datos desconocidos.
+ * '-' can be used as the type character and '?' to
+ * represent the permissions and the other unknown data.
  *
- * Si d_type == DT_UNKNOWN, tampoco conocemos el tipo
- * y utilizamos '?' en la primera posición.
+ * If d_type == DT_UNKNOWN, the type is unknown too
+ * and '?' is used in the first position.
  *
- * IMPORTANTE:
+ * IMPORTANT:
  *
- * d_type refleja la información obtenida por readdir().
- * Puede quedar desactualizado si la entrada cambia.
+ * d_type reflects the information obtained by readdir().
+ * It may become outdated if the entry changes.
  *
- * Si lstat() tiene éxito, utilizamos st_mode para determinar
- * el tipo real observado por esa llamada.
+ * If lstat() succeeds, st_mode is used to determine
+ * the actual type observed by that call.
  *
- * VALIDEZ DE LOS METADATOS: stat_ok
+ * METADATA VALIDITY: stat_ok
  *
- * stat_ok indica si hemos obtenido correctamente los
- * metadatos de una entrada mediante lstat().
+ * stat_ok tells whether the metadata of an entry
+ * was obtained successfully with lstat().
  *
  * - stat_ok = 1:
- *   lstat() ha tenido éxito.
- *   entry->st contiene metadatos válidos.
- *   Podemos consultar sus campos y obtener el tipo de st_mode.
+ *   lstat() succeeded.
+ *   entry->st holds valid metadata.
+ *   Its fields can be read and the type taken from st_mode.
  *
  * - stat_ok = 0:
- *   lstat() todavía no se ha ejecutado o ha fallado.
- *   No podemos utilizar los campos de entry->st.
- *   Conservamos el nombre y d_type obtenidos de readdir().
+ *   lstat() has not run yet or has failed.
+ *   The fields of entry->st must not be used.
+ *   The name and d_type obtained from readdir() are kept.
  *
- * IMPORTANTE:
+ * IMPORTANT:
  *
- * stat_ok no indica si readdir() encontró la entrada.
- * Indica si lstat() consiguió obtener sus metadatos.
+ * stat_ok does not tell whether readdir() found the entry.
+ * It tells whether lstat() managed to get its metadata.
  *
- * Nunca debemos utilizar entry->st cuando stat_ok == 0.
+ * Never use entry->st when stat_ok == 0.
  *
- * Esto afecta especialmente al cálculo de anchos de -l,
- * a la ordenación por fecha (-t) y a la recursividad (-R).
+ * This especially affects the -l width computation,
+ * sorting by date (-t) and recursion (-R).
  *
- * En el formato largo (-l), si stat_ok == 0, podemos
- * utilizar d_type para representar el tipo cuando sea
- * conocido y '?' para los metadatos no disponibles.
+ * In long format (-l), if stat_ok == 0, d_type can be
+ * used to represent the type when it is known,
+ * and '?' for the unavailable metadata.
  */
 typedef struct s_directory_entry
 {
 	char				*name;
 	struct stat			st;
-	int					stat_ok;														/* 1: st válido; 0: lstat() no llamado o fallido */
-	unsigned char		d_type;															/* tipo devuelto por readdir(); DT_UNKNOWN si se desconoce */
+	int					stat_ok;														/* 1: st valid; 0: lstat() not called or failed */
+	unsigned char		d_type;															/* type returned by readdir(); DT_UNKNOWN if unknown */
 }	t_directory_entry;
 
 typedef struct s_directory_list
 {
 	const char			*directory_name;
 	t_directory_entry	*items;
-	size_t				count;      													/* entradas almacenadas */
-	size_t				capacity;   													/* espacio reservado, en número de entradas */
+	size_t				count;      													/* stored entries */
+	size_t				capacity;   													/* allocated space, in number of entries */
 }	t_directory_list;
 
 /*
- * Almacena los anchos máximos de las columnas del formato largo (-l).
+ * Stores the maximum column widths of the long format (-l).
  *
- * Solo se almacenan los anchos de las columnas cuya longitud puede
- * variar entre archivos: enlaces, propietario, grupo y tamaño.
- * Las columnas de ancho fijo (tipo, permisos y fecha) y el nombre
- * del archivo no necesitan este cálculo.
+ * Only the widths of the columns whose length can vary between
+ * files are stored: links, owner, group, size and major/minor.
+ * Fixed-width columns (type, permissions and date) and the file
+ * name do not need this computation.
  *
- * Los anchos se calculan por listado, antes de imprimir sus entradas,
- * para mantener las columnas alineadas.
+ * Widths are computed per listing, before printing its entries,
+ * to keep the columns aligned.
  *
- * - Operandos OPS_FILE: se calculan los anchos de los archivos
- *   recibidos como argumentos, sin mostrar la línea "total".
+ * - OPS_FILE operands: the widths of the files received as
+ *   arguments are computed, without printing the "total" line.
  *
- * - Entradas de directorio (operandos OPS_DIRECTORY):
- *   se calculan los anchos y, por separado, el total de bloques
- *   de las entradas que se van a mostrar.
- *   Cada directorio tiene sus propios anchos y su propio total.
+ * - Directory entries (OPS_DIRECTORY operands):
+ *   the widths and, separately, the total blocks of the
+ *   entries to be shown are computed.
+ *   Each directory has its own widths and its own total.
  *
- * Ejemplo: ls -l src/
+ * Example: ls -l src/
  *
  * total 16
  * -rw-r--r-- 1 ana staff  800 oct 31 12:00 main.c
  * -rw-r--r-- 1 ana staff 2500 oct 30 10:00 utils.c
  *
- * "total" no representa el número de archivos ni la suma de st_size,
- * sino los bloques de disco asignados, calculados a partir de st_blocks.
- * En Linux, st_blocks se expresa normalmente en unidades de 512 bytes;
- * GNU ls suele mostrar el total en unidades de 1024 bytes por defecto,
- * aunque puede variar según la configuración.
+ * "total" is neither the number of files nor the sum of st_size,
+ * but the allocated disk blocks, computed from st_blocks.
+ * On Linux, st_blocks is usually expressed in 512-byte units;
+ * GNU ls usually shows the total in 1024-byte units by default,
+ * although this may vary with the configuration.
  *
- * Al listar archivos directamente (ls -l main.c utils.c), no se
- * muestra "total", porque no se está listando un directorio.
- * 
- * st->st_size → tamaño real del archivo, expresado en bytes para archivos regulares
- * widths.size → número máximo de caracteres necesarios para imprimir ese tamaño dentro del listado
- * st_size = 800	→ 3 caracteres widths.size = 3;
- * st_size = 2500	→ 4 caracteres widths.size = 4;
- * Esto permite reservar 'size' posiciones para la columna del tamaño
- * y alinear los números a la derecha
- * 
- * IMPORTANTE: El ancho se refiere al número de caracteres de la
- * representación impresa, no al tamaño del dato en memoria.
+ * When files are listed directly (ls -l main.c utils.c),
+ * "total" is not shown, because no directory is being listed.
  *
- * Por ejemplo, st_nlink puede imprimirse como 1, 12 o 125
- * (1, 2 o 3 caracteres), aunque su tipo ocupe un tamaño fijo
- * en memoria. Lo mismo ocurre con st_size.
+ * st->st_size → actual file size, in bytes for regular files
+ * widths.size → maximum number of characters needed to print that size in the listing
+ * st_size = 800	→ 3 characters widths.size = 3;
+ * st_size = 2500	→ 4 characters widths.size = 4;
+ * This reserves 'size' positions for the size column
+ * and right-aligns the numbers.
  *
- * Por eso utilizamos size_t: cada campo almacena una cantidad
- * de caracteres, no el valor original del metadato.
+ * IMPORTANT: the width is the number of characters of the
+ * printed representation, not the size of the data in memory.
+ *
+ * For example, st_nlink can be printed as 1, 12 or 125
+ * (1, 2 or 3 characters), although its type has a fixed size
+ * in memory. The same applies to st_size.
+ *
+ * That is why size_t is used: each field stores a number
+ * of characters, not the original metadata value.
  */
 typedef struct s_print_widths
 {
-	size_t				nlink;															/* ancho máximo de st_nlink (número de hard links) */
-	size_t				size;															/* ancho máximo de st_size, en caracteres */
-	size_t				owner;															/* ancho máximo del propietario (st_uid -> getpwuid()) */
-	size_t				group;															/* ancho máximo del grupo (st_gid -> getgrgid()) */
-	size_t				major;															/* ancho máximo del número major (inicialmente sus dígitos máximos; después incluye el relleno izquierdo para alinearlo con st_size) - identifica el controlador o tipo de dispositivo gestionado por el kernel */
-	size_t				minor;															/* ancho máximo del número minor - identifica el dispositivo concreto o la unidad dentro de los gestionados por ese controlador */
+	size_t				nlink;															/* max width of st_nlink (number of hard links) */
+	size_t				size;															/* max width of st_size, in characters */
+	size_t				owner;															/* max width of the owner (st_uid -> getpwuid()) */
+	size_t				group;															/* max width of the group (st_gid -> getgrgid()) */
+	size_t				major;															/* max width of the major number (first its max digits; then prepare_size_widths() adds the left padding that aligns it with st_size) - identifies the driver or device type managed by the kernel */
+	size_t				minor;															/* max width of the minor number - identifies the specific device or unit handled by that driver */
 }	t_print_widths;
-
 
 
 /* init.c */
@@ -651,19 +646,19 @@ void	run_ls(t_ctx *ctx, t_operands *ops);
 void	classify_operands(t_ctx *ctx, t_operands *ops, t_operand_list *operand_list);
 
 /* operands_handle.c */
-/* nivel de operandos-recorrer operand_list
-   e identificar los operandos OPS_ERROR, OPS_FILES, OPS_DIRECTORY */
+/* operand level: walks operand_list
+   and identifies the OPS_ERROR, OPS_FILE and OPS_DIRECTORY operands */
 void	handle_operands(t_ctx *ctx, t_operand_list *operand_list);
 
 /* directory_entries.c */
-/* nivel de directorio individual-ciclo de vida de un directorio concreto */
+/* single directory level: life cycle of one directory */
 void	list_directory(t_ctx *ctx, const char *directory_name, bool is_operand);
 
-/* load_directory_entries.c (open, read et store)*/
+/* load_directory_entries.c (open, read and store) */
 int		load_directory_entries(t_ctx *ctx, const char *directory_name, t_directory_list *directory_list, bool is_operand);
 
 /* display_directory_entries.c */
-/* ordena y coordina la presentación de las entradas */
+/* sorts the entries and coordinates their display */
 void	handle_directory_entries(t_ctx *ctx, t_directory_list *directory_list);
 
 /* directory_entries_utils.c */
@@ -678,13 +673,13 @@ void	sort_directory_entries(t_ctx *ctx, t_directory_list *directory_list);
 void	sort_operands(t_ctx *ctx, t_operand_list *operand_list);
 
 /* long_format.c */
-/* fase 1: preparación del listado */
+/* phase 1: listing preparation */
 void	update_print_widths(t_ctx *ctx, const struct stat *st, t_print_widths *widths);
 void	prepare_size_widths(t_print_widths *widths);
-/* fase 2: impresión del formato largo */
-/* 2a.- si metadatos (st) válidos - imprime utilizando los metadatos de lstat() */
+/* phase 2: long format printing */
+/* 2a.- valid metadata (st): print using the lstat() metadata */
 void	print_long_format(t_ctx *ctx, const char *entry_name, const char *path, const struct stat *st, const t_print_widths *widths);
-/* 2b.- si metadatos (st) NO válidos - d_type y ? para los metadatos desconocidos */
+/* 2b.- invalid metadata (st): print d_type and '?' for the unknown metadata */
 void	print_unknown_long_format(const char *entry_name, unsigned char d_type, const t_print_widths *widths);
 
 /* id_cache.c */

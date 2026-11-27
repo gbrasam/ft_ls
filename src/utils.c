@@ -13,18 +13,16 @@
 #include "ft_ls.h"
 
 /*
- * Construye la ruta "directorio/entrada" en memoria dinámica.
- * ej.: ("src", "main.c") -> "src/main.c"
+ * Builds the path "directory/entry" in allocated memory:
+ *   ("src", "main.c")     -> "src/main.c"
+ *   ("src////", "main.c") -> "src/main.c"
+ *   ("/", "main.c")       -> "/main.c"
  *
- * Solo añade '/' si name_directory no termina ya en '/':
- *   ("src/", "main.c")    -> "src/main.c"
- *   ("src////", "main.c") -> "src////main.c"
- * Igual que GNU ls, solo se mira el último carácter
- * La ruta sigue siendo válida: el sistema trata varias '/'
- * seguidas como una sola al resolverla
+ * Trailing slashes of name_directory are dropped, except when it is
+ * made only of slashes, in which case it is kept as is.
  *
- * Devuelve la ruta o NULL si falla malloc()
- * o el tamaño desborda size_t.
+ * Returns the path, or NULL if malloc() fails or the size overflows
+ * size_t.
  */
 char	*build_path(const char *name_directory, const char *name_entry)
 {
@@ -37,15 +35,16 @@ char	*build_path(const char *name_directory, const char *name_entry)
 	len_directory = strlen(name_directory);
 	len_entry = strlen(name_entry);
 
-	/* ignorar las barras finales redundantes, conservando la raíz '/' */
+	/* drop the redundant trailing slashes, keeping the root '/' */
 	while (len_directory > 1 && name_directory[len_directory - 1] == '/')
 		len_directory--;
 
-	/* conservar la ruta original si está formada únicamente por barras */
+	/* keep the original path if it is made only of slashes */
 	if (len_directory == 1 && name_directory[0] == '/')
 		len_directory = strlen(name_directory);
 
-	if (len_entry > SIZE_MAX - 2 || len_directory > SIZE_MAX - len_entry - 2)			/* evitar desbordamiento al sumar longitudes, '/' y '\0' */
+	/* avoid overflow when adding the lengths, '/' and '\0' */
+	if (len_entry > SIZE_MAX - 2 || len_directory > SIZE_MAX - len_entry - 2)
 		return (NULL);
 	
 	if (len_directory > 0 && name_directory[len_directory - 1] == '/')
@@ -57,8 +56,8 @@ char	*build_path(const char *name_directory, const char *name_entry)
 	path = malloc(sizeof(char) * size);
 	if (!path)
 		return (NULL);
-	memcpy(path, name_directory, len_directory);										/* memcpy(path, "basic////", 5); 			no se copia ninguna barra final ni el carácter '\0' */
-	memcpy(path + len_directory, delimiter, strlen(delimiter));							/* memcpy(path + 5, "/", 1);				+5 comenzar a copiar en la posición 5 de la memoria reservada - justo después de c - copiamos '/' */
-	memcpy(path + len_directory + strlen(delimiter), name_entry, len_entry + 1);		/* memcpy(path + (5 + 1), "sub1", (4 + 1));	+6 comenzar a copiar en la posición 6 de la memoria reservada - justo después de '/' - copiamos sub1 y \0 */
+	memcpy(path, name_directory, len_directory);
+	memcpy(path + len_directory, delimiter, strlen(delimiter));
+	memcpy(path + len_directory + strlen(delimiter), name_entry, len_entry + 1);
 	return (path);
 }

@@ -15,23 +15,11 @@
 /* ----------------------------------------------------------- handle_error ----------------------------------------------------------- */
 
 /*
- * Gestiona los operandos clasificados como OPS_ERROR.
+ * Reports every OPS_ERROR operand (status = 2) without stopping.
  *
- * Se ejecuta antes de sort_operands() para conservar el
- * orden original de argv en los mensajes de error.
- *
- * Recorre operand_list y muestra por stderr un mensaje
- * por cada operando cuyo kind sea OPS_ERROR.
- *
- * ctx->status = 2 indica que se ha producido un error.
- * No detiene el procesamiento de los operandos válidos.
- *
- * Las opciones de ordenación (-r y -t) no modifican
- * el orden de los errores mostrados, porque estos
- * se procesan antes de reorganizar el array.
- *
- * Los operandos OPS_ERROR permanecen en el array,
- * pero handle_files() y handle_directories() los omiten.
+ * Runs before sort_operands(), so the errors keep the original argv
+ * order regardless of -r and -t. The OPS_ERROR operands stay in the
+ * array; handle_files() and handle_directories() skip them.
  */
 static void handle_error(t_ctx *ctx, t_operand_list *operand_list)
 {
@@ -49,17 +37,10 @@ static void handle_error(t_ctx *ctx, t_operand_list *operand_list)
 /* ----------------------------------------------------------- operand widths ----------------------------------------------------------- */
 
 /*
- * Calcula los anchos para imprimir los operandos con -l.
- *
- * Incluye los metadatos de todos los operandos válidos,
- * tanto OPS_FILE como OPS_DIRECTORY.
- *
- * Aunque los directorios no se imprimen en el bloque
- * de archivos, sus metadatos influyen en los anchos
- * de las columnas de ese bloque.
- *
- * OPS_ERROR queda excluido porque stat_ok == 0.
- * Esta función solo calcula anchos; no imprime nada.
+ * Computes the -l widths of the operand file block.
+ * Every valid operand is included (OPS_FILE and OPS_DIRECTORY):
+ * directories are not printed in this block, but their metadata
+ * affects its column widths. OPS_ERROR is skipped (stat_ok == 0).
  */
 static void	prepare_operand_widths(t_ctx *ctx, const t_operand_list *operand_list, t_print_widths *widths)
 {
@@ -77,13 +58,8 @@ static void	prepare_operand_widths(t_ctx *ctx, const t_operand_list *operand_lis
 /* ------------------------------------------------------------ handle_files ------------------------------------------------------------ */
 
 /*
- * Imprime únicamente los operandos OPS_FILE.
- *
- * En los operandos, name contiene la ruta original recibida
- * por argumentos y también es el nombre que se muestra.
- *
- * Con -l utiliza los anchos calculados previamente,
- * que incluyen los metadatos de OPS_FILE y OPS_DIRECTORY.
+ * Prints only the OPS_FILE operands, using their original argv
+ * path as the displayed name.
  */
 static void	print_files(t_ctx *ctx, const t_operand_list *operand_list, const t_print_widths *widths)
 {
@@ -145,37 +121,12 @@ static void	handle_files(t_ctx *ctx, t_operand_list *operand_list)
 /* -------------------------------------------------------- handle_directories -------------------------------------------------------- */
 
 /*
- * handle_directories() — nivel de operandos.
+ * Lists every OPS_DIRECTORY operand with list_directory().
  *
- * Gestiona los directorios recibidos como argumentos de ft_ls
- *
- * - Recorre operand_list en el orden establecido
- * - Procesa únicamente los operandos OPS_DIRECTORY
- * - Si existe un error fatal, detiene el recorrido
- * - Llama a list_directory() para procesar cada directorio
- *
- * El tercer argumento de list_directory() es 'is_operand'
- * indica de dónde procede el directorio que estamos procesando:
- *
- * - true: el directorio procede directamente de argv
- * - false: es un subdirectorio descubierto durante -R
- *
- * Aquí siempre pasamos true porque estamos recorriendo
- * los directorios originales indicados por el usuario
- *
- * Esta distinción permite determinar la gravedad de
- * los errores de opendir(), readdir() y closedir():
- *
- * - Operando original (true): error → ctx->status = 2.
- * - Subdirectorio recursivo (false): error → ctx->status = 1, salvo que ya sea 2
- *   ¡! Nunca se rebaja un status = 2 anterior
- *
- * Los subdirectorios descubiertos mediante -R se procesan
- * desde handle_subdirectories(), que pasa is_operand = false
- * 
- * 'is_operand' no indica si una entrada es un directorio (eso ya lo indica OPS_DIRECTORY)
- * Indica si ese directorio viene de los argumentos del usuario o de la recursión,
- * para aplicar la gravedad correcta a sus errores
+ * is_operand is always true here: the directory comes from argv,
+ * so its opendir(), readdir() and closedir() errors set status = 2.
+ * Subdirectories found with -R are listed from handle_subdirectories()
+ * with is_operand = false (status = 1, never lowering a previous 2).
  */
 static void	handle_directories(t_ctx *ctx, t_operand_list *operand_list)
 {
@@ -195,38 +146,27 @@ static void	handle_directories(t_ctx *ctx, t_operand_list *operand_list)
 /* --------------------------------------------------------- handle_operands --------------------------------------------------------- */
 
 /*
- * [GNU ls]	presenta los operandos no directorio antes de listar los directorios,
- * 			independientemente del orden de los argumentos
- * [GNU ls]	informa de todos los errores primero, luego muestra los archivos
- *			y por último los directorios
+ * [GNU ls] reports all errors first, then the non-directory operands
+ * and finally the directories, whatever the argument order.
  *
- * Con handle_error() antes de sort_operands() se resuelve la falta de estabilidad de qsort
- * sin necesidad de un índice ni de un algoritmo estable:
- * los errores ya están impresos en el orden de argv cuando el array se reordena
+ * Calling handle_error() before sort_operands() avoids the qsort()
+ * instability issue: the errors are already printed in argv order
+ * when the array is sorted.
  */
 void	handle_operands(t_ctx *ctx, t_operand_list *operand_list)
 {
 	if (ctx->fatal != FATAL_NONE)
 		return ;
 	/*
-	 * Determina si deben mostrarse cabeceras en los directorios.
-	 *
-	 * - true: varios operandos o la opción -R activada.
-	 * - false: un único operando sin -R.
-	 *
-	 * Los operandos con error también cuentan, porque permanecen
-	 * en operand_list y forman parte de operand_list->count.
-	 *
-	 * ctx->printed, inicializado a false en init_ctx(),
-	 * controlará los separadores entre bloques,
-	 * no todos los saltos de línea de stdout.
- 	*/
+	 * Headers are shown with several operands (errors included) or -R.
+	 * ctx->printed controls the separators between blocks.
+	 */
 	ctx->headers = (operand_list->count > 1 || ctx->opts.big_r);
 	handle_error(ctx, operand_list);
 
 	if (ctx->fatal != FATAL_NONE)
 		return ;
-	init_long_format_time(ctx);												/* inicializa ctx->now (clock_gettime()) solo si está activada la opción -l */
+	init_long_format_time(ctx);
 
 	if (ctx->fatal != FATAL_NONE)
 		return ;

@@ -31,16 +31,16 @@ const char	*get_user_name(t_ctx *ctx, uid_t uid)
 	t_uid_cache_entry	*entry;
 	struct passwd		*pw;
 
-	/* 1. buscar el UID en la caché */
+	/* 1. look up the UID in the cache */
 	entry = find_uid(&ctx->uid_cache, uid);
 	if (entry)
 		return (entry->name);
-	/* 2. si el UID no está en la caché, consultar al sistema */
+	/* 2. UID not in the cache: query the system */
 	errno = 0;
 	pw = getpwuid(uid);
 	if (!pw && errno != 0)
 		return (NULL);
-	/* 3. insertar en la caché si hay espacio */
+	/* 3. insert into the cache if there is room */
 	if (ctx->uid_cache.count < ID_CACHE_CAPACITY)
 	{
 		entry = &ctx->uid_cache.items[ctx->uid_cache.count];
@@ -56,7 +56,7 @@ const char	*get_user_name(t_ctx *ctx, uid_t uid)
 		ctx->uid_cache.count++;
 		return (entry->name);
 	}
-	/* 4. caché llena: devolver el resultado sin almacenarlo */
+	/* 4. cache full: return the result without storing it */
 	if (pw)
 		return (pw->pw_name);
 	return (NULL);
@@ -81,16 +81,16 @@ const char	*get_group_name(t_ctx *ctx, gid_t gid)
 	t_gid_cache_entry	*entry;
 	struct group		*gr;
 
-	/* 1. buscar el GID en la caché */
+	/* 1. look up the GID in the cache */
 	entry = find_gid(&ctx->gid_cache, gid);
 	if (entry)
 		return (entry->name);
-	/* 2. si el GID no está en la caché, consultar al sistema */
+	/* 2. GID not in the cache: query the system */
 	errno = 0;
 	gr = getgrgid(gid);
 	if (!gr && errno != 0)
 		return (NULL);
-	/* 3. insertar en la caché si hay espacio */
+	/* 3. insert into the cache if there is room */
 	if (ctx->gid_cache.count < ID_CACHE_CAPACITY)
 	{
 		entry = &ctx->gid_cache.items[ctx->gid_cache.count];
@@ -106,7 +106,7 @@ const char	*get_group_name(t_ctx *ctx, gid_t gid)
 		ctx->gid_cache.count++;
 		return (entry->name);
 	}
-	/* 4. caché llena: devolver el resultado sin almacenarlo */
+	/* 4. cache full: return the result without storing it */
 	if (gr)
 		return (gr->gr_name);
 	return (NULL);

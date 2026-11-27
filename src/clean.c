@@ -37,8 +37,8 @@ static void clean_id_cache(t_ctx *ctx)
 }
 
 /**
- * No libero individualmente ops->items[i], porque esos punteros apuntan a
- * cadenas de argv, que no he reservado yo.
+ * ops->items[i] are not freed one by one: they point to
+ * argv strings, which were not allocated by us.
  */
 void	clean_all(t_ctx *ctx, t_operands *ops)
 {

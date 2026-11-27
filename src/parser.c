@@ -13,36 +13,20 @@
 #include "ft_ls.h"
 
 /**
- * ¿qué tipo de argumento es?
- * clasificar, no validar ni modificar el estado del parser
+ * Classifies an argument, without validating it or changing the
+ * parser state.
  *
- * 'end_opts' es un flag interno del parser que recuerda
- * si ya hemos encontrado "--"
- * end_opts = 0 → todavía estamos interpretando opciones
- * end_opts = 1 → ya apareció "--"; no interpretar más opciones
- * 
- * ¿end_opts == 1?              → ARG_OPERAND
- * ¿no empieza por '-'?         → ARG_OPERAND
- * ¿es exactamente "-"?         → ARG_OPERAND
- * ¿es exactamente "--"?        → ARG_END_OPTIONS
- * ¿empieza por "--..."?        → ARG_LONG
- * resto que empieza por "-"    → ARG_SHORT
+ * end_opts == 1 means "--" was already found: no more options.
  *
- * end_opts          → 0 → falso
- * arg[0] != '-'     → '-' != '-' → falso
- * arg[1] == '\0'    → verdadero
- * → ARG_OPERAND
+ * end_opts == 1               → ARG_OPERAND
+ * does not start with '-'     → ARG_OPERAND
+ * exactly "-"                 → ARG_OPERAND
+ * exactly "--"                → ARG_END_OPTIONS
+ * starts with "--..."         → ARG_LONG
+ * any other "-..."            → ARG_SHORT
  *
- * si llegamos al segundo if, ya sabemos dos cosas:
- * arg[0] == '-'      porque arg[0] != '-' no se cumplió
- * arg[1] != '\0'     porque arg[1] == '\0' no se cumplió
- * escribir arg[0] == '-' sería redundante
- *
- * si llegamos al tercer if, es porque previamente hemos descartado
- * exactamente "--" -> necesariamente arg[2] != '\0'
- * 
- * if y no else if: el primer if ya hace return,
- * así que si continúa la ejecución sabemos necesariamente que no se cumplió
+ * Each if returns, so the later checks can assume arg[0] == '-'
+ * and arg[1] != '\0'.
  */
 static t_argkind	classify_arg(const char *arg, int end_opts)
 {
@@ -56,20 +40,11 @@ static t_argkind	classify_arg(const char *arg, int end_opts)
 }
 
 /**
- * Si classify_arg() devuelve ARG_SHORT:
- * - comprobar arg[i]: procesa sus letras: l, R, a, r, t [SUBJECT]
- * - activa los flags correspondientes en ctx->opts
- * - si encuentra una letra no válida, devuelve -1
- *
- * i = 1 saltamos el '-' y empezamos directamente
- *       por la primera letra de opción.
- *
- * -lax
- * 'l' → activa l
- * 'a' → activa a
- * 'x' → default → return -1
- * En una opción agrupada, se procesan los caracteres de izquierda a derecha
- * y se detiene el parseo en el primer carácter no reconocido (x, en este caso)
+ * Enables in ctx->opts the flags of a short option argument:
+ * l, R, a, r, t [SUBJECT].
+ * Characters are processed left to right from arg[1]; on the first
+ * unknown one (e.g. 'x' in "-lax"), ctx->invalid points to it and
+ * -1 is returned.
  */
 static int	parse_option(t_ctx *ctx, const char *arg)
 {
@@ -105,45 +80,17 @@ static int	parse_option(t_ctx *ctx, const char *arg)
 }	
 
 /**
- * scan_args() recorre argv, clasifica los argumentos mediante
- * classify_arg(), valida las opciones y cuenta los operandos.
+ * First pass over argv: classifies each argument, validates the
+ * options and counts the operands, so that parse_args() allocates
+ * only the memory needed.
  *
- * Conocido el número de operandos, parse_args() podrá reservar
- * únicamente la memoria necesaria.
+ * ARG_OPERAND     → count it
+ * ARG_END_OPTIONS → end_opts = 1
+ * ARG_SHORT       → parse the option (-a, -l, etc.)
+ * ARG_LONG        → error (long options are not supported)
  *
- * store_operands() realizará una segunda pasada para guardar
- * los operandos en el orden en que aparecen en argv.
- *
- * size_t *operand_count
- * Contador temporal utilizado durante la primera pasada para averiguar
- * cuántos operandos ha escrito el usuario.
- * Lo necesitamos principalmente para saber cuánta memoria reservar.
- *
- * ops->count
- * Número de operandos almacenados en ops->items.
- *
- * Primera pasada:
- * operand_count = 3   -> hemos contado 3 operandos
- * ops->count = 0      -> todavía no hemos almacenado ninguno
- *
- * Reservamos memoria para 3 operandos.
- *
- * Segunda pasada:
- * ops->count = 1
- * ops->count = 2
- * ops->count = 3
- *
- * Al terminar correctamente:
- * operand_count  = 3
- * ops->count     = 3
- *
- * No son la misma variable, aunque su valor final esperado coincida.
- *
- * scan_args tiene que actuar según el tipo que devuelve classify_arg()
- * ARG_OPERAND     → incrementar contador
- * ARG_END_OPTIONS → poner end_opts = 1
- * ARG_SHORT       → procesar la opción (-a, -l, etc.)
- * ARG_LONG        → registrar error
+ * operand_count is only a counter; ops->count grows later, in
+ * store_operands(), as the operands are actually stored.
  */
 static int	scan_args(int argc, char **argv, t_ctx *ctx, size_t *operand_count)
 {
@@ -205,72 +152,28 @@ static void	store_operands(int argc, char **argv, t_operands *ops)
 }
 
 /**
- * parser.c tiene dos responsabilidades estrechamente relacionadas:
- * 1) interpretar los argumentos de la línea de comandos
- * 2) guardar el resultado de esa interpretación
- * 
- * Reglas principales del parser:
+ * Parses the command line into ctx->opts and ops.
  *
- * [SUBJECT] Opciones obligatorias de ft_ls: -l, -R, -a, -r y -t.
+ * [SUBJECT] Mandatory options: -l, -R, -a, -r and -t.
  *
- * [DISEÑO] Cualquier otra opción se considera no admitida.
- *          Debe detectarse, comunicar el error por stderr y finalizar
- *          con el estado de error correspondiente.
+ * [DESIGN] Any other option is unsupported: the error is reported
+ *          on stderr through FATAL_OPTION.
  *
- * [GNU] Para el comportamiento observable del error tomamos GNU ls
- *       como referencia.
+ * [GNU] Behavior follows GNU ls:
+ *       - Short options may be separate or grouped: -l -a -t / -lat
+ *       - Options may appear before or after the operands, until "--".
+ *       - "-" alone is an operand.
+ *       - "--" ends the options and is not an operand: everything
+ *         after it is an operand (./ft_ls -- -a).
+ *       - "--..." is a long option, unsupported in ft_ls.
+ *       - Repeated options keep their flag enabled: -a -a / -aa
+ *       - In grouped options, the error is the first unknown character.
  *
- * [C] argv[0] contiene el nombre con el que se invocó el programa.
- *     Los argumentos proporcionados al programa comienzan en argv[1].
+ * [DESIGN] Operands are counted first, then stored in argv order.
+ *          With no operands, the parser does NOT add ".": the implicit
+ *          "." is handled later, in classify_operands().
  *
- * [GNU] Las opciones cortas pueden aparecer separadas o agrupadas:
- *       -l -a -t
- *       -lat
- *
- * [GNU] Las opciones pueden aparecer antes o después de los operandos.
- *       Mientras no aparezca "--", seguimos reconociendo opciones:
- *       ./ft_ls -a dir1
- *       ./ft_ls dir1 -a
- *
- * [GNU] "-" por sí solo es un operando.
- *
- * [GNU] "--" es opcional.
- *       Si aparece, marca el fin de las opciones y no es un operando.
- *       Todo argumento posterior se considera operando, aunque empiece
- *       por '-':
- *       ./ft_ls -- -a
- *		 
- *		 Para controlar este comportamiento usamos end_opts:
- *       end_opts = 0 -> todavía podemos encontrar opciones.
- *       end_opts = 1 -> ya apareció "--"; desde ahora todo es operando.
- *
- *       Si "--" no aparece, end_opts permanece a 0 durante todo
- *       el recorrido de la línea de comandos.
- *
- * [GNU] Un argumento que empiece por "--" y no sea exactamente "--"
- *       se interpreta como una opción larga. Como ft_ls no implementa
- *       opciones largas, se considera una opción no admitida.
- *
- * [GNU] Las opciones repetidas mantienen activado su flag:
- *       -a -a
- *       -aa
- *
- * [GNU] Si una opción corta agrupada contiene un carácter no válido,
- *       se procesan los caracteres en orden y el error se detecta en
- *       el primer carácter no reconocido.
- *
- * [DISEÑO] Los operandos se cuentan primero y posteriormente se almacenan
- *          conservando el orden en el que los escribió el usuario.
- *
- * [DISEÑO] Si el usuario no escribe ningún operando, el parser NO añade ".".
- *          El "." implícito se gestionará posteriormente.
- *
- * operand_count == 0, significa que:
- * Se han recorrido todos los argumentos de argv
- * No se ha detectado ningún error de opciones
- * Se han registrado las opciones válidas que hubiera (-l, -a, ...)
- * No se ha encontrado ningún operando explícito
- * Por tanto, el análisis ha terminado correctamente y no hay operandos que almacenar.
+ * Returns 0 on success (also with no operands), -1 on error.
  */
 int	parse_args(int argc, char **argv, t_ctx *ctx, t_operands *ops)
 {
