@@ -1,5 +1,9 @@
-/ft_ls
+# C build artifacts
+/gl_etl
 /obj/
-*.pdf
-*.txt
-*.md
+
+# private data
+/data/
+
+# macOS
+.DS_Store
